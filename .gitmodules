@@ -1,0 +1,3 @@
+[submodule "submodule/cmtat-analysis"]
+	path = submodule/cmtat-analysis
+	url = https://github.com/CMTA/cmtat-analysis

@@ -3,10 +3,14 @@
 > **Status:** Draft specification v0.1 · **Research date:** 2026-11-18 · **Phase:** specification only (no implementation code)
 >
 > **Not legal advice.** This document is an engineering and research specification. It does not determine that any asset, issuer, intermediary, token or offering is lawful, compliant or SFC/HKMA-authorised. Every legal or regulatory conclusion is marked *subject to counsel* and must be confirmed by Hong Kong counsel and compliance before use.
+>
+> **Not engineering advice either.** The architecture, profile, version and role recommendations are a best-effort engineering proposal based on public sources and the code at the pinned versions, as of the research date. They come with **no guarantee** of correctness, completeness, security or fitness for a particular product. They do not replace an independent security audit, a design review by the team that will operate the token, or testing on the target network. CMTAT v3.3.0, the RuleEngine and the Rules referred to here have **not** been independently audited. Anyone using this document remains responsible for their own technical decisions.
 
 ---
 
 ## Table of contents
+
+The document moves from context to requirements to design. §1–§5 set the frame, the regulatory sources and the market precedents. §6–§7 state the requirements. §8 compares them with ERC-20 and CMTAT. §9–§10 turn them into an architecture and profiles. §11–§17 cover risks, tests, operations, open decisions, confidence, sources and a final summary. A reader in a hurry can read §2 and §17 first.
 
 1. [Purpose, scope, non-goals, assumptions and terminology](#1-purpose-scope-non-goals-assumptions-and-terminology)
 2. [Executive summary and recommended architecture](#2-executive-summary-and-recommended-architecture)
@@ -15,7 +19,7 @@
 5. [Hong Kong product / deployment precedent register](#5-hong-kong-product--deployment-precedent-register)
 6. [Normative language (RFC 2119 / RFC 8174)](#6-normative-language-rfc-2119--rfc-8174)
 7. [Requirements catalogue](#7-requirements-catalogue)
-8. [Four-way comparison matrix](#8-four-way-comparison-matrix-erc-20--cmtat-specification--cmtat-v300--cmtat-v330)
+8. [Comparison with the CMTAT standard and analysis of the CMTAT EVM implementation](#8-comparison-with-the-cmtat-standard-and-analysis-of-the-cmtat-evm-implementation)
 9. [Proposed architecture](#9-proposed-architecture)
 10. [Feature profile table](#10-feature-profile-table)
 11. [Threat model and risk register](#11-threat-model-and-risk-register)
@@ -30,7 +34,11 @@
 
 ## 1. Purpose, scope, non-goals, assumptions and terminology
 
+This section sets the frame for the rest of the document: what it is for, what it covers and leaves out, the assumptions it rests on, and the vocabulary used in the tables.
+
 ### 1.1 Purpose
+
+Why this specification exists and what it delivers. Use it to judge whether material in a later section belongs in the document.
 
 Define a **high-level but precise specification** for a token smart contract framework used to tokenise assets in Hong Kong. It is intended for EVM-compatible ledgers and evaluated against ERC-20 and the CMTA Token (CMTAT) framework. The specification:
 
@@ -40,6 +48,8 @@ Define a **high-level but precise specification** for a token smart contract fra
 - compares ERC-20, the CMTAT framework specification, CMTAT **v3.0.0** and CMTAT **v3.3.0** feature by feature, pinned to tags.
 
 ### 1.2 Scope
+
+The table draws the boundary of this phase. Items in the right-hand column are not rejected: each one needs its own analysis before it can be added.
 
 | In scope | Out of scope (this phase) |
 |---|---|
@@ -53,11 +63,15 @@ Define a **high-level but precise specification** for a token smart contract fra
 
 ### 1.3 Non-goals
 
+Things a reader might expect from a "Hong Kong token specification" that this document deliberately does not claim or impose.
+
 - This is **not** a single "Hong Kong compliant token". No such certification exists in the sources reviewed. Compliance is a property of the **product, the offering, the intermediaries and the operating model**, not of bytecode.
 - It does **not** assert that any existing Hong Kong product uses a specific standard, except where on-chain or documentary evidence is cited (§5).
 - It does **not** make upgradeability, forced transfer or on-chain snapshots mandatory by default.
 
 ### 1.4 Assumptions
+
+Each assumption is a premise the requirements depend on. The right-hand column says what changes if the premise is false for a given product, so check these first when applying the specification to a new case.
 
 | ID | Assumption | Consequence if wrong |
 |---|---|---|
@@ -69,6 +83,8 @@ Define a **high-level but precise specification** for a token smart contract fra
 | ASM-06 | Research date is 2026-11-18; regulatory and code status may change after that date. | Re-verify §4, §5 and §8 before reliance. |
 
 ### 1.5 Terminology
+
+Abbreviations and labels used throughout. The scenario codes (TS, AUTH, PHYS, …) appear in the *Applies* columns, and the provenance letters A–D appear on every requirement.
 
 | Term | Meaning in this document |
 |---|---|
@@ -85,12 +101,28 @@ Define a **high-level but precise specification** for a token smart contract fra
 | **v3.0.0 / v3.3.0** | CMTAT Solidity releases at tags `v3.0.0` (commit `69eecc97`, 2025-08-28) and `v3.3.0` (commit `08b4fd02`, 2026-11-04). |
 | **CMTAT spec** | *CMTAT Framework: Blockchain agnostic functional specifications*, CMTA, June 2026 edition (chain-agnostic; not code). |
 | **VATP** | SFC-licensed virtual asset trading platform. |
+| **CMTAT standard** | The chain-agnostic functional specification above, as opposed to any implementation of it. Part A of §8 compares against it. |
+| **EQA** | *CMTAT Equivalency Assessment Criteria*: CMTA's template for checking an implementation on any ledger against the standard (61 numbered criteria). |
+| **Rule, `RuleWhitelist`, RuleEngine** | On EVM, a rule is a contract the token calls on every movement of value to accept or reject it. `RuleWhitelist` (CMTA Rules v0.7.0) accepts only listed addresses. A RuleEngine combines several rules. The token holds one address in its rule-engine slot: a single rule (P1) or a RuleEngine (P2). |
+| **EVM binding** | A requirement tied to an EVM standard (ERC-20, ERC-165, ERC-2771, proxies). It needs an equivalent on another ledger (§8.4). |
+
+### Main Hong Kong references for §1
+
+Hong Kong sources behind the scope, assumptions and terminology.
+
+- [SFC circular 23EC52 (2 Nov 2023), tokenised securities-related activities](https://apps.sfc.hk/edistributionWeb/gateway/EN/circular/doc?refNo=23EC52): ¶5–6 definition of tokenised securities, ¶10 bearer-form risk.
+- [23EC52 Appendix (Parts A and B)](https://apps.sfc.hk/edistributionWeb/api/circular/openAppendix?lang=EN&refNo=23EC52&appendix=0): Part B custody of bearer and registered tokens.
+- [SFC circular 26EC22 (revised 20 Apr 2026), tokenisation of SFC-authorised investment products](https://apps.sfc.hk/edistributionWeb/gateway/EN/circular/doc?refNo=26EC22): authorised products and ¶18 licensed distributors.
 
 ---
 
 ## 2. Executive summary and recommended architecture
 
+A short version of the whole document for decision makers: what the research found, and which configuration is proposed as a starting point.
+
 ### 2.1 Key findings
+
+Five findings drive the rest of the specification. They cover the regulatory baseline, how little regulators prescribe about the token itself, what Hong Kong precedents show, how far CMTAT fits, and why audit status decides the version choice.
 
 1. **Regulatory baseline (verified 2026-11-18).**
    - The SFC circular on intermediaries engaging in tokenised securities-related activities (**23EC52**, 2 Nov 2023) is **current**.
@@ -116,7 +148,7 @@ Define a **high-level but precise specification** for a token smart contract fra
    - address freeze and partial freeze;
    - forced transfer;
    - pause and irreversible deactivation;
-   - an RBAC transfer-restriction hook (RuleEngine) or a built-in allowlist;
+   - a transfer-restriction hook that takes a single rule (for example `RuleWhitelist`) or a RuleEngine combining several rules, or a built-in allowlist variant;
    - document references and metadata.
 
    Gaps relative to this specification:
@@ -129,24 +161,46 @@ Define a **high-level but precise specification** for a token smart contract fra
 
 ### 2.2 Recommended first implementation profile (engineering proposal, not regulatory approval)
 
+One concrete configuration, HK-P1, chosen to cover the most common case (a permissioned fund unit or security on a public EVM chain) with the smallest code surface to audit. Each row gives a decision and the reason for it. The later sections give the detail.
+
 **Profile HK-P1: "Permissioned registered fund unit / tokenised security on a public EVM chain".**
 
 | Decision | Recommendation | Rationale |
 |---|---|---|
-| Code base | **CMTAT v3.3.0**, `CMTATStandaloneAllowlist` (allowlist variant), **conditional on an independent audit of the exact commit and configuration** before production. Fallback: CMTAT v3.0.0 allowlist variant (Halborn-audited), with its known limitations accepted. | Whitelisting is the control the regulators actually name (23EC52 ¶31, 25EC57 ¶13, HKMA custody Annex ¶10). The allowlist variant has no external RuleEngine dependency and no cross-chain functions (§8). v3.3.0 fixes partial-freeze and approve-during-pause issues found after v3.0.0 (§8.1). |
-| Eligibility | Off-chain eligibility service (KYC, investor class, jurisdiction) writes a **boolean allowlist entry** only. | No personal data on-chain (HK-PRV-001). |
+| Code base | **CMTAT v3.3.0 `CMTATStandardStandalone` with the `RuleWhitelist` rule** (Rules v0.7.0) set directly as its rule engine, **conditional on an independent audit of the exact commits and configuration** (token and rule) before production. Fallback: CMTAT v3.0.0 Standard (Halborn-audited) with the same rule; Rules v0.7.0 is tested against v3.0.0 but is not audited either. | Whitelisting is the control the regulators actually name (23EC52 ¶31, 25EC57 ¶13, HKMA custody Annex ¶10). With the whitelist kept in a separate rule: adding and removing entries are separate roles; only the governance admin can detach the rule; and the same token can later take a RuleEngine with more rules (P2) without redeployment. The Standard features P1 does not use are disabled by configuration (§10.1). v3.3.0 fixes partial-freeze and approve-during-pause issues found after v3.0.0 (§8.7). |
+| Eligibility | Off-chain eligibility service (KYC, investor class, jurisdiction) adds and removes addresses in the **`RuleWhitelist`** only: a yes/no entry per address. | No personal data on-chain (HK-PRV-001). |
 | Upgradeability | **Immutable (Standalone) deployment.** Migration is by documented pause → record date → redeploy → re-issue from the register. | Upgrades are likely "material changes" (26EC22 ¶21). Burn-and-re-issue is a mechanism the SFC itself names (26EC22 fn 3). This keeps the admin attack surface small. |
 | Governance | `DEFAULT_ADMIN_ROLE` held by a high-threshold multisig behind a timelock. Operational roles go on separate keys. Pause sits on a fast, lower-threshold emergency key. | Admin implicitly holds all roles in CMTAT (HK-GOV-002). |
-| Optional modules | Excluded for P1: snapshots, on-chain distributions, DvP, cross-chain, meta-transactions, ERC-1363, permit. Use the RuleEngine variant (P2) when rules beyond binary eligibility are needed (per-class caps, holder limits, time windows). | Minimise audited surface; add modules only with a documented need. |
+| Optional modules | Excluded for P1: snapshots, on-chain distributions, DvP, cross-chain, meta-transactions, ERC-1363, permit. Replace the single rule by a RuleEngine (P2) when rules beyond yes/no eligibility are needed (per-class caps, holder limits, time windows). | Minimise audited surface; add modules only with a documented need. |
 | Register | Off-chain register is the **golden source**, with daily and cut-off reconciliation against on-chain state. | 26EC22 ¶10–11; 23EC52 App. A (c)(iii). This matches the ChinaAMC model, where the administrator's register prevails. |
+
+**Why the keys are split this way.** In CMTAT the default admin implicitly holds every role (HK-GOV-002), so the admin is the one key whose compromise no other role can contain. It is therefore the slowest and hardest key to use. Pausing has to happen within minutes at any hour, but it is reversible and moves no assets, so it goes to a separate fast key. Each remaining role is given to the function that owns that decision. §8.8 gives the reasoning role by role.
+
+### Main Hong Kong references for §2
+
+Hong Kong sources behind the key findings and the HK-P1 recommendation.
+
+- [SFC circular 23EC52 (2 Nov 2023), tokenised securities-related activities](https://apps.sfc.hk/edistributionWeb/gateway/EN/circular/doc?refNo=23EC52): current intermediaries circular; ¶31 transfer restrictions and whitelisting.
+- [23EC52 Appendix (Parts A and B)](https://apps.sfc.hk/edistributionWeb/api/circular/openAppendix?lang=EN&refNo=23EC52&appendix=0): Part A (b)(i) audit, (b)(iv) administrative controls, (c)(iii) reconciliation, (d) chain migration.
+- [SFC circular 23EC53 (2 Nov 2023, superseded)](https://apps.sfc.hk/edistributionWeb/gateway/EN/circular/doc?refNo=23EC53): the 2023 product circular, now superseded.
+- [SFC circular 26EC22 (revised 20 Apr 2026), tokenisation of SFC-authorised investment products](https://apps.sfc.hk/edistributionWeb/gateway/EN/circular/doc?refNo=26EC22): its replacement: ¶10–11 ownership records, ¶13 permissioned token, ¶21 material changes, fn 3 burn and re-issue.
+- [SFC circular 26EC23 (20 Apr 2026), secondary trading of tokenised SFC-authorised products](https://apps.sfc.hk/edistributionWeb/gateway/EN/circular/doc?refNo=26EC23): secondary trading framework.
+- [SFC press release 26PR174 (26 Oct 2026)](https://apps.sfc.hk/edistributionWeb/gateway/EN/news-and-announcements/news/doc?refNo=26PR174): go-live of secondary trading for the ChinaAMC funds.
+- [SFC circular 25EC57 (3 Nov 2025), expansion of VATP products and services](https://apps.sfc.hk/edistributionWeb/gateway/EN/circular/doc?refNo=25EC57): ¶13 whitelisting of client wallet addresses.
+- [HKMA custody guidance Annex (27 May 2026)](https://brdr.hkma.gov.hk/eng/doc-ldg/docId/getPdf/20260527-7-EN/20260527-7-EN.pdf): ¶10 whitelist controls.
+- [ChinaAMC Digital OFC prospectus (26 Oct 2026), Schedule 6](https://www.chinaamc.com.hk/jeecg-boot/sys/common/static/temp/E-Prospectus-ChinaAMCDigitalOFC-EN_1792964983455.pdf): the ChinaAMC operating model (Libeara, Ethereum, off-chain register prevails).
 
 ---
 
 ## 3. Asset and Hong Kong regulatory scenario profiles
 
+Before the token can be configured, the product must be placed in a regulatory scenario (how it is offered and to whom) and an asset profile (what it represents). This section maps both to the controls, custody, lifecycle and CMTAT variant they imply.
+
 > All regime mappings are **subject to counsel**. The legal classification (security / CIS / virtual asset / non-SFO product / deposit) is an **input** to configuration, not an output of this specification.
 
 ### 3.1 Offering-structure scenarios
+
+Each row is one way of bringing a tokenised product to market in Hong Kong. The columns show which rules may apply and what they mean for transfer controls, custody, lifecycle, disclosure, settlement and governance. A real product often combines rows, for example S-AUTH with S-RTL.
 
 | Scenario | Potentially relevant regime (subject to counsel) | Transfer controls | Custody | Lifecycle | Disclosure | Settlement | Governance |
 |---|---|---|---|---|---|---|---|
@@ -154,10 +208,12 @@ Define a **high-level but precise specification** for a token smart contract fra
 | **S-AUTH** SFC-authorised investment products / funds (public) | SFO Part IV authorisation; UT Code; 26EC22; 26EC23 if secondary trading; 26EC31 if >10% VA exposure | Permissioned token required on public-permissionless networks (26EC22 ¶13); no bearer form (fn 2). Transfers between primary and VATP markets if secondary trading is approved (26EC23 ¶15(d)). | Product custodian; token custodian (ChinaAMC precedent: SCB(HK)) | Primary dealing at NAV; burn and re-issue to mitigate theft (fn 3) | 26EC22 ¶17; 26EC23 ¶19–20 (iNAV ≈ every 15 s) | Off-chain register may prevail (precedent) | Prior consultation for material changes (¶21); competent staff (¶19) |
 | **S-PHYS** Physical-asset-backed tokens (e.g. gold) | Either an SFC-authorised product (HSBC Gold Token: SFC authorised its brochure; ChinaAMC Digital Gold ETF) **or** a non-SFO product distributed by AIs under HKMA 20240220 ("tokenised spot precious metal"). Fractionalised interests "may amount to a CIS". | Permissioned; issuer-only trading is possible (HSBC model) | Vault custody of the underlying; the distributor must "assure themselves of the existence of the asset" (HKMA 20240220 (A)) | Redemption may be cash-only (HSBC Gold Token) | Asset backing, vault, redemption terms | Usually off-chain cash | Asset-existence attestation process |
 | **S-RCV** Contractual claims, receivables, revenue/profit rights | Possibly "Digital Securities" that are not traditional securities and may be a CIS (23EC52 ¶6); "likely complex products" (¶33). If a fund: 26EC55 (private-market assets) may be relevant. | Strict eligibility; likely PI-only unless authorised | Depends on the SPV/trust structure | Waterfall and distribution schedules; defaults | Complex-product disclosures | Off-chain | Servicer / trustee roles |
-| **S-WHS** Wholesale / private placement (PI only) | Offer exemptions (PI-only, 23EC52 ¶27); intermediaries still under 23EC52 | Allowlist restricted to PI-verified addresses; selling restrictions (¶32) | Institutional custodians, omnibus wallets | Bespoke | Offering memorandum | Possibly DvP against tokenised deposits (EnsembleTX) | Bilateral |
+| **S-WHS** Wholesale / private placement (PI only) | Offer exemptions (PI-only, 23EC52 ¶27); intermediaries still under 23EC52 | Whitelist restricted to PI-verified addresses; selling restrictions (¶32) | Institutional custodians, omnibus wallets | Bespoke | Offering memorandum | Possibly DvP against tokenised deposits (EnsembleTX) | Bilateral |
 | **S-RTL** Retail distribution (public) | Requires authorisation or a prospectus-compliant offer; distributors licensed (26EC22 ¶18); suitability | Strongest restrictions; distributor nominee model (ChinaAMC precedent: distributors hold on-chain, end investors in distributor books) | Distributor and custodian | Investor protection; complaint handling | KFS, risk disclosures | Disclosed finality | Highest change-control scrutiny |
 
 ### 3.2 Asset-type profiles: what differs from the generic base
+
+The base token is the same for every asset. This table lists only what changes from one asset type to another, ending with the CMTAT v3.3.0 variant suggested for each.
 
 | Dimension | **P-DEBT** Bonds / notes | **P-FUND** Fund units / MMF | **P-EQ** Shares / equity-like | **P-PHYS** Gold / physical | **P-RCV** Receivables / revenue rights | **P-WHS** Private / wholesale overlay |
 |---|---|---|---|---|---|---|
@@ -170,11 +226,28 @@ Define a **high-level but precise specification** for a token smart contract fra
 | Settlement | DvP vs cash (CMU, tokenised deposits, tokenised CeBM precedents) | Subscription/redemption cash via the administrator; secondary via VATP with pre-funding | Off-chain | Off-chain | Off-chain | DvP possible |
 | Legal documents | Terms and conditions, offering circular; debt attributes (CMTAT spec §3.1.1) | Prospectus, KFS (26EC22 ¶17) | Articles, register rules | Product terms, vault/custody attestation | SPV / trust deed | OM |
 | Forced transfer | Court orders, key loss | Key loss, court orders, compulsory redemption | Court orders, statutory transfers | Key loss | Enforcement on default (off-chain) | Bilateral |
-| Suggested CMTAT variant (v3.3.0) | Debt or DebtEngine variant (only if on-chain debt data or snapshots are needed); otherwise Allowlist | Allowlist (P1) or Standard + RuleEngine (P2) | Snapshot variant if on-chain record dates are needed | Allowlist | Standard + RuleEngine | Allowlist |
+| Suggested CMTAT variant (v3.3.0) | Debt or DebtEngine variant (only if on-chain debt data or snapshots are needed); otherwise Standard + `RuleWhitelist`, with a supply-cap rule through a RuleEngine (P2) | Standard + `RuleWhitelist` (P1) or Standard + RuleEngine (P2) | Snapshot variant if on-chain record dates are needed | Standard + RuleEngine (whitelist + supply cap tied to inventory) | Standard + RuleEngine | Standard + `RuleWhitelist` |
+
+### Main Hong Kong references for §3
+
+Hong Kong sources used to place a product in a scenario and an asset profile.
+
+- [SFC circular 23EC52 (2 Nov 2023), tokenised securities-related activities](https://apps.sfc.hk/edistributionWeb/gateway/EN/circular/doc?refNo=23EC52): tokenised securities: ¶6 digital securities, ¶9 network types, ¶20 disclosure, ¶26–27 offering, ¶31–33.
+- [23EC52 Appendix (Parts A and B)](https://apps.sfc.hk/edistributionWeb/api/circular/openAppendix?lang=EN&refNo=23EC52&appendix=0): Part B custody.
+- [SFC circular 26EC22 (revised 20 Apr 2026), tokenisation of SFC-authorised investment products](https://apps.sfc.hk/edistributionWeb/gateway/EN/circular/doc?refNo=26EC22): authorised products: fn 2 no bearer form, ¶13, ¶17–21.
+- [SFC circular 26EC23 (20 Apr 2026), secondary trading of tokenised SFC-authorised products](https://apps.sfc.hk/edistributionWeb/gateway/EN/circular/doc?refNo=26EC23): secondary trading: ¶15(d) cross-market transfers, ¶19–20 disclosure and iNAV.
+- [SFC circular 26EC31 (revised 27 May 2026), funds with virtual-asset exposure](https://apps.sfc.hk/edistributionWeb/gateway/EN/circular/doc?refNo=26EC31): funds with virtual-asset exposure.
+- [HKMA, Sale and distribution of tokenised products (20 Feb 2024)](https://brdr.hkma.gov.hk/eng/doc-ldg/docId/getPdf/20240220-10-EN/20240220-10-EN.pdf): tokenised products sold by banks, including tokenised precious metal.
+- [HKMA, Updated guidance on custodial services for digital assets (27 May 2026)](https://brdr.hkma.gov.hk/eng/doc-ldg/docId/getPdf/20260527-6-EN/20260527-6-EN.pdf): bank custody of digital assets.
+- [HSBC, Introducing HSBC Gold Token (27 Mar 2024)](https://www.about.hsbc.com.hk/-/media/hong-kong/en/news-and-media/240412-introducing-hsbc-gold-token-en.pdf): physical-asset precedent (S-PHYS).
+- [ChinaAMC Digital OFC prospectus (26 Oct 2026), Schedule 6](https://www.chinaamc.com.hk/jeecg-boot/sys/common/static/temp/E-Prospectus-ChinaAMCDigitalOFC-EN_1792964983455.pdf): retail fund precedent (S-AUTH, S-RTL).
+- [HKMA, EnsembleTX 24/7 settlement in tokenised central-bank money (2 Nov 2026)](https://www.hkma.gov.hk/eng/news-and-media/press-releases/2026/11/20261102-5/): tokenised-deposit and tokenised central-bank-money settlement.
 
 ---
 
 ## 4. Regulatory reference register
+
+The register lists every Hong Kong source the requirements cite, plus the two technical standards (EIP-20 and BCP 14) and the CMTAT specification. For each source it gives the current status and the paragraphs that matter for token design. Requirements in §7 cite these sources by reference and paragraph (for example 23EC52 ¶31).
 
 Status checked 2026-11-18 via SFC e-Distribution (PDF of each circular read), HKMA BRDR, and info.gov.hk.
 
@@ -206,9 +279,32 @@ Status checked 2026-11-18 via SFC e-Distribution (PDF of each circular read), HK
 
 **Not found:** no 2026 SFC circular specific to **tokenised bonds** was found in a scan of all SFC circular and press-release titles through 17 Nov 2026. No dedicated **SFC register of tokenised products** was found; the general list of publicly offered products does not flag tokenisation.
 
+### Main Hong Kong references for §4
+
+The register above is itself the list of Hong Kong sources. The ones cited most often in the requirements are linked here; every source is in §16, items 1–23.
+
+- [SFC circular 23EC52 (2 Nov 2023), tokenised securities-related activities](https://apps.sfc.hk/edistributionWeb/gateway/EN/circular/doc?refNo=23EC52): R-01.
+- [23EC52 Appendix (Parts A and B)](https://apps.sfc.hk/edistributionWeb/api/circular/openAppendix?lang=EN&refNo=23EC52&appendix=0): R-01 appendix.
+- [SFC circular 26EC22 (revised 20 Apr 2026), tokenisation of SFC-authorised investment products](https://apps.sfc.hk/edistributionWeb/gateway/EN/circular/doc?refNo=26EC22): R-03.
+- [SFC circular 26EC23 (20 Apr 2026), secondary trading of tokenised SFC-authorised products](https://apps.sfc.hk/edistributionWeb/gateway/EN/circular/doc?refNo=26EC23): R-04.
+- [SFC & HKMA joint circular 23EC67 (22 Dec 2023), virtual asset-related activities](https://apps.sfc.hk/edistributionWeb/gateway/EN/circular/doc?refNo=23EC67): R-06.
+- [Supplemental joint circular 25EC50 (30 Sep 2025)](https://apps.sfc.hk/edistributionWeb/gateway/EN/circular/doc?refNo=25EC50): R-06 supplement.
+- [SFC circular 26EC31 (revised 27 May 2026), funds with virtual-asset exposure](https://apps.sfc.hk/edistributionWeb/gateway/EN/circular/doc?refNo=26EC31): R-07.
+- [SFC circular 25EC57 (3 Nov 2025), expansion of VATP products and services](https://apps.sfc.hk/edistributionWeb/gateway/EN/circular/doc?refNo=25EC57): R-08.
+- [SFC circular 26EC26 (27 May 2026), relevant stablecoin services](https://apps.sfc.hk/edistributionWeb/gateway/EN/circular/doc?refNo=26EC26): R-09.
+- [HKMA, Sale and distribution of tokenised products (20 Feb 2024)](https://brdr.hkma.gov.hk/eng/doc-ldg/docId/getPdf/20240220-10-EN/20240220-10-EN.pdf): R-10.
+- [HKMA, Updated guidance on custodial services for digital assets (27 May 2026)](https://brdr.hkma.gov.hk/eng/doc-ldg/docId/getPdf/20260527-6-EN/20260527-6-EN.pdf): R-11.
+- [HKMA, Risk management considerations related to the use of DLT (16 Apr 2024)](https://brdr.hkma.gov.hk/eng/doc-ldg/docId/getPdf/20240416-1-EN/20240416-1-EN.pdf): R-12.
+- [HKSAR Government, Second Policy Statement on Development of Digital Assets, LEAP (26 Jun 2025)](https://www.info.gov.hk/gia/general/202506/26/P2025062600269.htm): R-14.
+- [SFC, ASPIRe roadmap (19 Feb 2025)](https://www.sfc.hk/-/media/EN/files/ER/ASPIRe/ASPIRe-roadmap-for-Hong-Kongs-virtual-asset-market-Eng.pdf): R-15.
+- [HKMA, EnsembleTX 24/7 settlement in tokenised central-bank money (2 Nov 2026)](https://www.hkma.gov.hk/eng/news-and-media/press-releases/2026/11/20261102-5/): R-16.
+- [LegCo LCQ1, policy on the development of digital assets (4 Nov 2026)](https://www.info.gov.hk/gia/general/202611/04/P2026110400341.htm): R-17.
+
 ---
 
 ## 5. Hong Kong product / deployment precedent register
+
+The precedent register records Hong Kong tokenised products that are live or piloted, and what is known about their ledgers and token contracts. It shows what the market does in practice. It is not evidence of what regulators require. Each row carries a confidence label, so verified facts are not mixed with inferences.
 
 Confidence key:
 
@@ -226,10 +322,10 @@ Confidence key:
 | D-03 | HKSAR Govt digital green bonds (3rd) | HKSAR Govt; HSBC Orion + CMU | ~HK$10bn equivalent, 4 currencies, up to 5-yr | Priced 10 Nov 2025 | Govt issuance; HKEX-listed | Production. HKD and RMB tranches offered settlement in tokenised central-bank money (e-HKD / e-CNY) alongside traditional rails | HSBC Orion | No | Not publicly verified | As D-02. **Settlement mechanics not verified** beyond the press-release wording. | P |
 | D-04 | HKSAR Govt digital green bonds (4th) | HKSAR Govt; HSBC trustee and PPA | ~HK$20bn equivalent | Priced 28 Sep 2026 | Govt issuance; first with a trustee structure | Production. HKD tranche settled in HKD tokenised deposits via EnsembleTX | HSBC Orion + CMU | No | Not publicly verified | As D-02 | P |
 | D-05 | **HSBC Gold Token** | HSBC (HK) | Loco London gold in an HSBC vault; 1 token = 0.001 troy oz | 27 Mar 2024 | SFC authorised the Principal Brochure | Production, retail | **HSBC Orion** (private DLT) | No | Not publicly verified (proprietary) | Buy/sell with HSBC only; P2P transfer via the HSBC app to HSBC customers; cash redemption only, no physical delivery | P |
-| D-06 | **ChinaAMC HKD / USD / RMB Digital Money Market Funds** (tokenised classes) | ChinaAMC (HK) / ChinaAMC Digital OFC; **Standard Chartered Bank (HK)**: administrator, tokenisation agent, digital platform operator, token custodian, registrar (via **Libeara**); Standard Chartered Trustee (HK): custodian; distributors e.g. OSL Digital Securities | HKD / USD / RMB MMF | HKD launch 28 Feb 2025; USD/RMB Jul 2025 (S) | SFC-authorised, retail | Production. Secondary trading on a VATP from 26 Oct 2026 (26PR174) | "Ethereum smart contracts as primary blockchain", permissioned via Libeara (prospectus, 26 Oct 2026) | **Yes (OC)**, e.g. USD Class I proxy `0x85d38585c3ac08268f598282a84b7c0ddfc0d04f`; HKD Class A `0x2833a5d960c56437c242e9594eec463f58996995` | **CMTAT-derived (OC)**: ERC-1967 proxy → implementation `0x37686928…907e`, Sourcify exact match `CMTAT_PROXY`, solc 0.8.17, plus non-upstream `NAVModule`. Not named as CMTAT by the issuer. | Whitelisted wallets; distributor-level on-chain ownership (nominee); **off-chain register prevails**; P2P not permitted except "Primary and Secondary" classes on the named trading platform | P + OC |
+| D-06 | **ChinaAMC HKD / USD / RMB Digital Money Market Funds** (tokenised classes) | ChinaAMC (HK) / ChinaAMC Digital OFC; **Standard Chartered Bank (HK)**: administrator, tokenisation agent, digital platform operator, token custodian, registrar (via **Libeara**); Standard Chartered Trustee (HK): custodian; distributors e.g. OSL Digital Securities | HKD / USD / RMB MMF | HKD launch 28 Feb 2025; USD/RMB Jul 2025 (S) | SFC-authorised, retail | Production. Secondary trading on a VATP from 26 Oct 2026 (26PR174) | "Ethereum smart contracts as primary blockchain", permissioned via Libeara (prospectus, 26 Oct 2026) | **Yes (OC)**, e.g. USD Class I proxy [`0x85d38585c3ac08268f598282a84b7c0ddfc0d04f`](https://etherscan.io/address/0x85d38585c3ac08268f598282a84b7c0ddfc0d04f); HKD Class A [`0x2833a5d960c56437c242e9594eec463f58996995`](https://etherscan.io/address/0x2833a5d960c56437c242e9594eec463f58996995) | **CMTAT-derived (OC)**: ERC-1967 proxy → implementation [`0x37686928DDf77BE20fc4199f03f0638d90D9907E`](https://etherscan.io/address/0x37686928DDf77BE20fc4199f03f0638d90D9907E), Sourcify exact match `CMTAT_PROXY`, solc 0.8.17, plus non-upstream `NAVModule`. Not named as CMTAT by the issuer. | Whitelisted wallets; distributor-level on-chain ownership (nominee); **off-chain register prevails**; P2P not permitted except "Primary and Secondary" classes on the named trading platform | P + OC |
 | D-07 | Bosera HKD / USD Money Market ETF (Tokenised Class) | Bosera AM (HK); HashKey Tokenisation (agent) | MMF ETF | Announced 28 Mar 2025 | "Approved by SFC" (issuer partner release) | Production (launch not independently verified) | HashKey Chain | Not found | Not publicly verified | Not sourced | P (HashKey release) |
-| D-08 | ChinaAMC Digital Gold ETF (Tokenised Unlisted Class) | ChinaAMC Digital OFC | Physical gold | Listed 29 May 2026 (S) | SFC-authorised (prospectus) | Production | Libeara / Ethereum | Yes (OC), e.g. `0xbdD558389D3e9Efea4ef3787D7A914AAc188CF69` | CMTAT-derived (Sourcify `CMTAT_PROXY`) | As D-06 | P + OC |
-| D-09 | BlackRock HKD Digital Liquidity Fund | BlackRock; SCB as tokenisation partner (S) | HKD MMF | 2026 (date not verified) | SFC-authorised (S) | Production (I) | Ethereum (OC; same deployer as D-06) | Yes (OC), e.g. `0x8A0Ba801F9E0e3EcBA29Aa50e5BF80896b9034b2` | CMTAT-like interface; implementation **not** Sourcify-verified | Not sourced | S + OC |
+| D-08 | ChinaAMC Digital Gold ETF (Tokenised Unlisted Class) | ChinaAMC Digital OFC | Physical gold | Listed 29 May 2026 (S) | SFC-authorised (prospectus) | Production | Libeara / Ethereum | Yes (OC), e.g. [`0xbdD558389D3e9Efea4ef3787D7A914AAc188CF69`](https://etherscan.io/address/0xbdD558389D3e9Efea4ef3787D7A914AAc188CF69) | CMTAT-derived (Sourcify `CMTAT_PROXY`) | As D-06 | P + OC |
+| D-09 | BlackRock HKD Digital Liquidity Fund | BlackRock; SCB as tokenisation partner (S) | HKD MMF | 2026 (date not verified) | SFC-authorised (S) | Production (I) | Ethereum (OC; same deployer as D-06) | Yes (OC), e.g. [`0x8A0Ba801F9E0e3EcBA29Aa50e5BF80896b9034b2`](https://etherscan.io/address/0x8A0Ba801F9E0e3EcBA29Aa50e5BF80896b9034b2) | CMTAT-like interface; implementation **not** Sourcify-verified | Not sourced | S + OC |
 | D-10 | UBS tokenised warrant (non-retail) | UBS AG → OSL Digital Securities | Warrant | 7 Feb 2024 | Not SFC-authorised | Pilot / first issuance | Ethereum, "permissioned environment" | Not checked | CMTA states CMTAT was used; UBS release does not say so | Not sourced | P (UBS) + S (CMTA) |
 | D-11 | Project Ensemble → Sandbox → **EnsembleTX** | HKMA (SFC co-leads asset-management tokenisation in the Sandbox) | Tokenised deposits, tokenised CeBM, tokenised assets | 7 Mar 2024 / 28 Aug 2024 / 13 Nov 2025 / 2 Nov 2026 | Central-bank programme | Sandbox = **experimental** money; EnsembleTX = **real-value pilot** ("throughout 2026"); 24/7 tokenised CeBM settlement from Nov 2026 | Ledger not named | n/a | n/a | n/a | P |
 
@@ -246,9 +342,32 @@ Confidence key:
 - The fork's NAV module shows that issuers extend the base for product-specific needs. This specification prefers those extensions to live **outside** the base token (§9).
 - Holdings in the observed deployments are at **distributor (nominee) level**, which reduces on-chain exposure of end-investor data.
 
+### Main Hong Kong references for §5
+
+Primary sources for each precedent, plus the on-chain verification of the ChinaAMC contracts.
+
+- [HKMA, tokenised green bond (16 Feb 2023)](https://www.hkma.gov.hk/eng/news-and-media/press-releases/2023/02/20230216-3/): D-01.
+- [HKMA, multi-currency digital green bonds (7 Feb 2024)](https://www.hkma.gov.hk/eng/news-and-media/press-releases/2024/02/20240207-6): D-02.
+- [HKMA, digital green bonds (11 Nov 2025)](https://www.hkma.gov.hk/eng/news-and-media/press-releases/2025/11/20251111-6/): D-03.
+- [HKMA, digital green bonds (29 Sep 2026)](https://www.hkma.gov.hk/eng/news-and-media/press-releases/2026/09/20260929-6/): D-04.
+- [HSBC, Introducing HSBC Gold Token (27 Mar 2024)](https://www.about.hsbc.com.hk/-/media/hong-kong/en/news-and-media/240412-introducing-hsbc-gold-token-en.pdf): D-05.
+- [ChinaAMC Digital OFC prospectus (26 Oct 2026), Schedule 6](https://www.chinaamc.com.hk/jeecg-boot/sys/common/static/temp/E-Prospectus-ChinaAMCDigitalOFC-EN_1792964983455.pdf): D-06 and D-08 (roles, ledger, transfer model).
+- [Standard Chartered, ChinaAMC tokenised MMF (13 Feb 2025)](https://av.sc.com/hk/content/docs/hk-stanchart-supports-chinaamc-to-launch-first-tokenised-money-market-fund-en.pdf): D-06 launch.
+- [OSL, ChinaAMC HKD Digital MMF distribution (28 Feb 2025)](https://www.osl.com/hk-en/press-release/osl-distribute-apac-first-retail-tokenised-money-market-hong-kong): D-06 distribution.
+- [Sourcify verification of the ChinaAMC token implementation](https://sourcify.dev/server/v2/contract/1/0x37686928ddf77be20fc4199f03f0638d90d9907e): D-06 code verification (CMTAT_PROXY).
+- [HashKey / Bosera tokenised MMF ETF (28 Mar 2025)](https://group.hashkey.com/en/hashkey-group-and-bosera-launch-worlds-first-tokenised-money-market-etf/): D-07.
+- [BlackRock HKD Digital Liquidity Fund](https://www.blackrock.com/hk/en/investment-ideas/hkd-digital-liquidity-fund): D-09.
+- [UBS tokenised warrant (7 Feb 2024)](https://www.ubs.com/global/en/media/display-page-ndp/en-20240207-tokenized-warrant.html): D-10.
+- [HKMA, EnsembleTX 24/7 settlement in tokenised central-bank money (2 Nov 2026)](https://www.hkma.gov.hk/eng/news-and-media/press-releases/2026/11/20261102-5/): D-11.
+- [SFC press release 26PR59 (20 Apr 2026)](https://apps.sfc.hk/edistributionWeb/gateway/EN/news-and-announcements/news/doc?refNo=26PR59): aggregate count of tokenised products.
+- [SFC Annual Report 2025-26, technology chapter](https://www.sfc.hk/-/media/EN/files/COM/Annual-Report/2025-26/10_Leading-financial-market-transformation-through-technology-and-ESG_ENG.pdf): aggregate count and AUM.
+- [LegCo LCQ1, policy on the development of digital assets (4 Nov 2026)](https://www.info.gov.hk/gia/general/202611/04/P2026110400341.htm): aggregate count at end-Sep 2026.
+
 ---
 
 ## 6. Normative language (RFC 2119 / RFC 8174)
+
+This section fixes the meaning of the requirement keywords so every row in §7 reads unambiguously. It also adds two rules on how requirement levels and provenance labels are assigned.
 
 The key words **"MUST"**, **"MUST NOT"**, **"REQUIRED"**, **"SHALL"**, **"SHALL NOT"**, **"SHOULD"**, **"SHOULD NOT"**, **"RECOMMENDED"**, **"NOT RECOMMENDED"**, **"MAY"** and **"OPTIONAL"** in this document are to be interpreted as described in BCP 14 ([RFC 2119], [RFC 8174]) **when, and only when, they appear in all capitals**, as shown here.
 
@@ -266,64 +385,84 @@ Two further rules apply in this document:
 [RFC 2119]: https://www.rfc-editor.org/rfc/rfc2119.html
 [RFC 8174]: https://www.rfc-editor.org/rfc/rfc8174.html
 
+### Main Hong Kong references for §6
+
+This section uses no Hong Kong source. Its basis is BCP 14 ([RFC 2119](https://www.rfc-editor.org/rfc/rfc2119.html), [RFC 8174](https://www.rfc-editor.org/rfc/rfc8174.html)). The provenance rule for person-addressed sources applies mainly to:
+
+- [SFC circular 23EC52 (2 Nov 2023), tokenised securities-related activities](https://apps.sfc.hk/edistributionWeb/gateway/EN/circular/doc?refNo=23EC52): addressed to intermediaries.
+- [SFC circular 26EC22 (revised 20 Apr 2026), tokenisation of SFC-authorised investment products](https://apps.sfc.hk/edistributionWeb/gateway/EN/circular/doc?refNo=26EC22): addressed to product providers.
+
 ---
 
 ## 7. Requirements catalogue
+
+The catalogue is the normative core of the specification. Requirements are grouped by area. Each has a unique ID, a level, a provenance label, the products it applies to, its source, its design consequence and the test that proves it.
 
 **How to read the tables:**
 
 - Columns: **ID** · **Lvl** (normative level) · **Prov.** (A/B/C/D, §1.5) · **Applies** (scenario/profile; ALL = every profile) · **Statement** · **Rationale and source** · **Design implication** · **Acceptance criteria / test**.
 - Test IDs refer to §12.
 - "CMTAT" references give the v3.3.0 path unless stated otherwise.
+- The statements are written to hold on any ledger. A few requirements are tied to EVM standards; their *Applies* column says **EVM binding**, and §8.4 explains how to replace them on another ledger.
 
 ### 7.1 Token basics (TOK)
 
+Properties every token needs regardless of the asset: the ERC-20 interface, error behaviour, fixed decimals, identification, and the rule that the base token does no financial arithmetic.
+
 | ID | Lvl | Prov. | Applies | Statement | Rationale and source | Design implication | Acceptance / test |
 |---|---|---|---|---|---|---|---|
-| HK-TOK-001 | MUST | C | ALL | The token MUST implement the EIP-20 interface: `totalSupply`, `balanceOf`, `transfer`, `transferFrom`, `approve`, `allowance`, events `Transfer`, `Approval`. | Integrator compatibility ("operationally compatible", 26EC22 ¶11; HKMA DLT Annex item 6 prefers widely accepted standards). CMTAT spec §3: ERC-20 recommended on EVM. | Use the OZ `ERC20Upgradeable` base (CMTAT `ERC20BaseModule`). | T-TOK-01 interface conformance suite |
-| HK-TOK-002 | MUST | C | ALL | Failed transfers MUST revert with a specific error. The token MUST NOT return `false`. Integrators MUST still handle a `false` return. | EIP-20: "Callers MUST NOT assume that `false` is never returned!" | CMTAT reverts (OZ v5 custom errors; ERC-7943 / CMTAT errors). | T-TOK-02 |
+| HK-TOK-001 | MUST | C | ALL (EVM binding) | The token MUST implement the EIP-20 interface: `totalSupply`, `balanceOf`, `transfer`, `transferFrom`, `approve`, `allowance`, events `Transfer`, `Approval`. | Integrator compatibility ("operationally compatible", 26EC22 ¶11; HKMA DLT Annex item 6 prefers widely accepted standards). CMTAT spec §3: ERC-20 recommended on EVM. | Use the OZ `ERC20Upgradeable` base (CMTAT `ERC20BaseModule`). | T-TOK-01 interface conformance suite |
+| HK-TOK-002 | MUST | C | ALL (EVM binding) | Failed transfers MUST revert with a specific error. The token MUST NOT return `false`. Integrators MUST still handle a `false` return. | EIP-20: "Callers MUST NOT assume that `false` is never returned!" | CMTAT reverts (OZ v5 custom errors; ERC-7943 / CMTAT errors). | T-TOK-02 |
 | HK-TOK-003 | MUST | A (CMTAT spec) / B | ALL | `decimals` MUST be fixed at deployment, immutable, and equal to the minimum legal unit in the terms. It MUST be 0 unless fractional holdings are legally permitted. | CMTAT spec §3.1.1 #11 ("decimals must be 0 unless the law allows fractions"). | CMTAT `decimalsIrrevocable`. | T-TOK-03 |
-| HK-TOK-004 | MUST | A (EIP-20) | ALL | Zero-value transfers MUST be treated as normal transfers. Mint MUST emit `Transfer(0x0, to, v)`; burn MUST emit `Transfer(from, 0x0, v)`. | EIP-20. | OZ `_update`. | T-TOK-04 |
+| HK-TOK-004 | MUST | A (EIP-20) | ALL (EVM binding) | Zero-value transfers MUST be treated as normal transfers. Mint MUST emit `Transfer(0x0, to, v)`; burn MUST emit `Transfer(from, 0x0, v)`. | EIP-20. | OZ `_update`. | T-TOK-04 |
 | HK-TOK-005 | SHOULD | C | ALL | The token SHOULD expose `name`, `symbol`, a product identifier (`tokenId`, e.g. ISIN or fund class code) and a `version()`. Changes to name or symbol MUST be admin-only and evented. | Identification across custodians and VATPs. | CMTAT `TokenAttributeModule` (`Name`, `Symbol` events, `DEFAULT_ADMIN_ROLE`); `ExtraInformationModule.tokenId`. | T-TOK-05 |
 | HK-TOK-006 | SHOULD NOT | C | P-FUND, P-DEBT | The base token SHOULD NOT perform NAV, price, coupon or interest arithmetic. Any such calculation MUST have documented rounding (direction, precision) and be reproducible off-chain. | Keeps the base auditable. The precedent fork (D-06) added on-chain NAV, which shows the risk of base-token bloat. | NAV and coupons live off-chain or in separate modules. | Design review R-01 |
 
 ### 7.2 Issuance (ISS)
 
+Rules for creating tokens: who may mint and to whom, under what approval and limits, and in which order relative to the off-chain register.
+
 | ID | Lvl | Prov. | Applies | Statement | Rationale and source | Design implication | Acceptance / test |
 |---|---|---|---|---|---|---|---|
 | HK-ISS-001 | MUST | B | ALL | Minting MUST be restricted to a dedicated minter role that is not used for any other function. | 23EC52 App. A (b)(iv) note ("mint-and-burn mechanism"); HKMA 20240220 fn 5. | CMTAT `MINTER_ROLE` (`ERC20MintModule`). | T-ISS-01 unauthorised mint reverts |
-| HK-ISS-002 | MUST | B | ALL | Mint MUST revert to non-eligible, frozen, or zero addresses, and when the contract is deactivated. | Permissioned token (26EC22 ¶13). | CMTAT validates frozen recipient and deactivation (`_canMintBurnByModule`). The allowlist check on mint comes from the Allowlist variant or the RuleEngine (v3.3.0 passes the operator). | T-ISS-02 |
+| HK-ISS-002 | MUST | B | ALL | Mint MUST revert to non-eligible, frozen, or zero addresses, and when the contract is deactivated. | Permissioned token (26EC22 ¶13). | CMTAT validates frozen recipient and deactivation (`_canMintBurnByModule`). `RuleWhitelist` rejects a mint to an address that is not listed, and a mint while `allowMint` is false (Rules `RuleWhitelistBase._detectTransferRestriction`). | T-ISS-02 |
 | HK-ISS-003 | SHOULD | B | ALL | Mint and burn SHOULD require dual control (maker-checker) through a multisig minter or an off-chain approval workflow with a recorded approval reference. | Precedent: two-level approval for mint/burn (D-06 prospectus). Mitigates single-key error and fraud. | Minter = multisig, or service key with off-chain four-eyes and the `data` reference in `Mint`. | T-ISS-03 (process test) |
-| HK-ISS-004 | SHOULD | C | P-DEBT, P-EQ, P-PHYS | Fixed-size instruments SHOULD enforce an on-chain supply cap equal to the issued amount or attested inventory. Open-ended funds MAY omit it. | Defence-in-depth against over-issuance. | **Not in CMTAT v3.0.0 or v3.3.0.** Implement as a rule evaluated on mint (from = 0x0) or as an extension. Existence of a cap rule in Rules v0.7.0 was **not verified**. | T-ISS-04 mint above cap reverts |
+| HK-ISS-004 | SHOULD | C | P-DEBT, P-EQ, P-PHYS | Fixed-size instruments SHOULD enforce an on-chain supply cap equal to the issued amount or attested inventory. Open-ended funds MAY omit it. | Defence-in-depth against over-issuance. | **Not in CMTAT v3.0.0 or v3.3.0.** Implement as a rule evaluated on mint (from = 0x0) or as an extension. Rules v0.7.0 provides `RuleMaxTotalSupply` and `RuleIssuanceCap` (unaudited). A token takes one rule directly, so combining a cap with the whitelist needs a RuleEngine (P2). | T-ISS-04 mint above cap reverts |
 | HK-ISS-005 | MUST | C | ALL | Every mint MUST emit an event carrying the operator, recipient, amount and an opaque reference (e.g. a dealing ticket hash). | Reconciliation (HK-OBS-002). | CMTAT `Mint(minter, account, value, data)`. | T-OBS-01 |
 | HK-ISS-006 | MAY | C | ALL | Batch mint MAY be enabled. If enabled, it MUST be atomic, MUST check array lengths, and SHOULD be bounded by an operational maximum. | Gas/DoS and partial-failure risk. | CMTAT `batchMint`. | T-ISS-05 |
 | HK-ISS-007 | MUST | B | ALL | Mint and burn MUST be executed only after the corresponding register entry (subscription or redemption confirmed by the administrator or registrar) exists. The register is the golden source. | 26EC22 ¶10–11; 23EC52 App. A (c)(iii). | Off-chain workflow; on-chain reference in `data`. | T-OPS-02 reconciliation drill |
 
 ### 7.3 Burn / redemption (RED)
 
+Rules for destroying tokens on redemption, cancellation or recovery. They also require the documents to say which event ends the holder's rights: the on-chain burn or the off-chain cancellation.
+
 | ID | Lvl | Prov. | Applies | Statement | Rationale and source | Design implication | Acceptance / test |
 |---|---|---|---|---|---|---|---|
 | HK-RED-001 | MUST | B | ALL | Product documents MUST state which event extinguishes holder rights: the on-chain burn, or the off-chain register cancellation and payment. On-chain burn MUST NOT be presented as payment. | Ownership representation and finality disclosure (26EC22 ¶17(a)–(b); 23EC52 ¶20(a)). | Documented redemption state machine (§9.4). | Doc review R-02 |
-| HK-RED-002 | MUST | C | ALL | Issuer burn MUST require a burner role. Holder self-burn MUST be disabled unless the terms define self-cancellation. | CMTAT spec rationale ("only the issuer … can burn"). | Do not grant `BURNER_FROM_ROLE` or `BURNER_SELF_ROLE` (v3.3.0) / `BURNER_FROM_ROLE` (v3.0.0). These paths are absent from the Allowlist variant. | T-RED-01 |
+| HK-RED-002 | MUST | C | ALL | Issuer burn MUST require a burner role. Holder self-burn MUST be disabled unless the terms define self-cancellation. | CMTAT spec rationale ("only the issuer … can burn"). | Do not grant `BURNER_FROM_ROLE` or `BURNER_SELF_ROLE` (v3.3.0) / `BURNER_FROM_ROLE` (v3.0.0). Both exist in the Standard variant. | T-RED-01 |
 | HK-RED-003 | SHOULD | B | ALL | The framework SHOULD support burn-and-re-issue (atomic `burnAndMint` or a documented two-step) for theft or key-compromise remediation and migration. | 26EC22 fn 3 ("can incorporate a burning and re-issuance mechanism"); CMTAT spec §2.1. | CMTAT `burnAndMint`: caller needs **both** `BURNER_ROLE` and `MINTER_ROLE`. Assign it to a dedicated recovery multisig. | T-RED-02 |
 | HK-RED-004 | SHOULD | C | P-FUND, P-DEBT | Redemption requests and cash payment SHOULD be handled off-chain or by a separate redemption module. The base token SHOULD NOT custody cash. | Separation of concerns; neither CMTAT version has a redeem function. | §9.4. | Design review |
 | HK-RED-005 | SHOULD | C | P-DEBT | At final redemption the issuer SHOULD burn all outstanding tokens, set `flagRedeemed` (if a debt variant is used), pause, and then deactivate. | Lifecycle closure. | CMTAT `CreditEvents.flagRedeemed`; `deactivateContract`. | T-RED-03 |
 
 ### 7.4 Transfer restrictions (TRF)
 
+The controls that make the token *permissioned*. They cover who decides eligibility, how integrators pre-check a transfer, how investor classes and trading venues are handled, and how bypass paths are closed.
+
 | ID | Lvl | Prov. | Applies | Statement | Rationale and source | Design implication | Acceptance / test |
 |---|---|---|---|---|---|---|---|
-| HK-TRF-001 | MUST | A (AUTH: 26EC22 ¶13) / B (others) | ALL on public networks | On public-permissionless networks the token MUST be permissioned: every `transfer` and `transferFrom` MUST check the sender, recipient and spender against an eligibility control. | 26EC22 ¶13 ("permissioned token"); 23EC52 App. A (b)(iv) note, (f), ¶31; 25EC57 ¶13; HKMA custody Annex ¶10. | CMTAT Allowlist variant (`AllowlistModule`) or RuleEngine with an allowlist rule. On private-permissioned ledgers network access control may substitute (decision D-ENG-03). | T-TRF-01 transfer to a non-allowlisted address reverts |
-| HK-TRF-002 | MUST | B | ALL | Eligibility (KYC/AML, investor type, PI status, jurisdiction) MUST be determined off-chain by a regulated party. The chain MUST store only an opaque boolean or class flag per address. | Privacy (HK-PRV-001); 23EC52 App. A (f). | `setAddressAllowlist(addr, true)`; no attributes on-chain. | T-PRV-01 |
+| HK-TRF-001 | MUST | A (AUTH: 26EC22 ¶13) / B (others) | ALL on public networks | On public-permissionless networks the token MUST be permissioned: every `transfer` and `transferFrom` MUST check the sender, recipient and spender against an eligibility control. | 26EC22 ¶13 ("permissioned token"); 23EC52 App. A (b)(iv) note, (f), ¶31; 25EC57 ¶13; HKMA custody Annex ¶10. | CMTAT Standard + `RuleWhitelist` (P1, `checkSpender` = true), or a RuleEngine with a whitelist rule (P2). The Allowlist variant is an alternative (§10.1). On private-permissioned ledgers, network access control may substitute (decision D-ENG-03). | T-TRF-01 transfer to a non-whitelisted address reverts |
+| HK-TRF-002 | MUST | B | ALL | Eligibility (KYC/AML, investor type, PI status, jurisdiction) MUST be determined off-chain by a regulated party. The chain MUST store only an opaque boolean or class flag per address. | Privacy (HK-PRV-001); 23EC52 App. A (f). | `addAddress(addr)` on the whitelist rule; no attributes on-chain. | T-PRV-01 |
 | HK-TRF-003 | MUST | C | ALL | The token MUST expose read-only pre-transfer checks so wallets, VATPs and custodians can simulate a transfer. | Integration (26EC22 ¶11). | CMTAT `canTransfer` / `canTransferFrom` (all variants); ERC-1404 `detectTransferRestriction` + `messageForTransferRestriction` (RuleEngine variants); ERC-7943 `canSend` / `canReceive` (v3.3.0). | T-TRF-02 view result equals actual outcome (differential fuzz) |
 | HK-TRF-004 | SHOULD | B | WHS, RTL | Different investor classes (e.g. PI-only vs retail; primary-only vs primary-and-secondary) SHOULD be separate token contracts or separately configured rules, never a holder attribute stored on-chain. | 23EC52 ¶27, ¶32 (selling restrictions); precedent D-06 (class-level transfer rules). | One deployment per class (precedent) or a per-class RuleEngine. | T-TRF-03 |
-| HK-TRF-005 | MUST | A-derived (26EC23 ¶15(d)) / B | AUTH with secondary trading | Where secondary trading is approved, the allowlist MUST admit the VATP custody and omnibus addresses and permit transfers between primary-register addresses and VATP addresses. Where terms prohibit P2P transfers, transfers between investor addresses MUST revert. | 26EC23 ¶15(d), fn 8; precedent D-06. | Allowlist entries for venues; P2P prohibition needs a rule (e.g. "from or to must be a venue or administrator address"). This is **not** expressible with the binary allowlist alone: use P2 (RuleEngine). | T-TRF-04 |
-| HK-TRF-006 | MUST | C | ALL | A frozen or non-eligible spender MUST NOT be able to move tokens via `transferFrom`. | Bypass prevention. | CMTAT checks spender freeze; the allowlist variant checks spender (verify in audit). | T-TRF-05 |
-| HK-TRF-007 | MUST | B | ALL | Changing the transfer-rule configuration (RuleEngine address, allowlist enable flag) MUST be admin-only and evented. It SHOULD be timelocked and MUST follow change control. | 26EC22 ¶21 (material change). | CMTAT `setRuleEngine` (`DEFAULT_ADMIN_ROLE`, event `RuleEngine`); `enableAllowlist` (`ALLOWLIST_ROLE`, event `AllowlistEnableStatus`). | T-GOV-04 |
+| HK-TRF-005 | MUST | A-derived (26EC23 ¶15(d)) / B | AUTH with secondary trading | Where secondary trading is approved, the whitelist MUST admit the VATP custody and omnibus addresses and permit transfers between primary-register addresses and VATP addresses. Where terms prohibit P2P transfers, transfers between investor addresses MUST revert. | 26EC23 ¶15(d), fn 8; precedent D-06. | Whitelist entries for venues. A P2P prohibition needs a further rule (e.g. "from or to must be a venue or administrator address"). A single yes/no whitelist cannot express it: use P2 (RuleEngine). | T-TRF-04 |
+| HK-TRF-006 | MUST | C | ALL | A frozen or non-eligible spender MUST NOT be able to move tokens via `transferFrom`. | Bypass prevention. | CMTAT checks spender freeze. `RuleWhitelist` checks the spender only when `checkSpender` is true, so deploy it with `checkSpender` = true. | T-TRF-05 |
+| HK-TRF-007 | MUST | B | ALL | Changing the transfer-rule configuration MUST be admin-only and evented. That covers the rule-engine address on the token, and the `allowMint`, `allowBurn` and `checkSpender` settings of the rule. It SHOULD be timelocked and MUST follow change control. | 26EC22 ¶21 (material change). | CMTAT `setRuleEngine` (`DEFAULT_ADMIN_ROLE`, event `RuleEngine`). `RuleWhitelist` `setAllowMint` / `setAllowBurn` / `setCheckSpender` (rule `DEFAULT_ADMIN_ROLE`; events `AllowMintUpdated`, `AllowBurnUpdated`, `CheckSpenderUpdated`). | T-GOV-04 |
 | HK-TRF-008 | MUST | C | ALL | No code path MAY bypass the transfer restrictions. That covers batch transfer, ERC-1363 callbacks, permit, meta-transactions, cross-chain mint/burn, multicall and snapshots. Explicitly privileged enforcement paths (HK-ENF-003) are documented exceptions. | Restriction bypass is the main control failure (T-05). | Prefer variants without unused paths (§10); invariant tests. | T-SEC-03 invariant: a non-eligible address never gains a balance except via documented enforcement |
-| HK-TRF-009 | MUST | B | ALL | The allowlist MUST be enabled at deployment, before the first mint. Where it can be disabled (`enableAllowlist(false)`), disabling it MUST be treated as a material change and alerted. | Disabling turns the token permissionless. | Monitor the `AllowlistEnableStatus` event. | T-OBS-03 |
+| HK-TRF-009 | MUST | B | ALL | The whitelist rule MUST be set on the token before the first mint. Detaching or replacing it (`setRuleEngine` to `address(0)` or to another contract) MUST be treated as a material change and alerted. | Detaching the rule makes the token permissionless: CMTAT skips rule checks when the rule-engine address is zero. | Monitor the `RuleEngine` event on the token and the rule's configuration events. | T-OBS-03 |
 
 ### 7.5 Freeze and enforcement (ENF)
+
+The powers that let the issuer act on a specific holder's tokens (freeze, partial freeze, forced transfer), and the due-process and logging conditions attached to each.
 
 | ID | Lvl | Prov. | Applies | Statement | Rationale and source | Design implication | Acceptance / test |
 |---|---|---|---|---|---|---|---|
@@ -335,6 +474,8 @@ Two further rules apply in this document:
 
 ### 7.6 Emergency controls and deactivation (EMG)
 
+Controls used in an incident or at end of life: pausing transfers, the exact scope of a pause, and irreversible deactivation. Also covers the speed and authority needed to use them.
+
 | ID | Lvl | Prov. | Applies | Statement | Rationale and source | Design implication | Acceptance / test |
 |---|---|---|---|---|---|---|---|
 | HK-EMG-001 | MUST | A (CMTAT spec #6–8) / B | ALL | The token MUST support pausing and unpausing holder transfers by a pauser role, with events. | CMTAT spec mandatory; suspension of dealing (26EC23 ¶22, fn 5). | CMTAT `PauseModule` (`PAUSER_ROLE`, `Paused` / `Unpaused`). | T-EMG-01 |
@@ -345,26 +486,39 @@ Two further rules apply in this document:
 
 ### 7.7 Roles and governance (GOV)
 
+Who holds which power and how those powers are protected: role separation, the admin key, timelocks, admin rotation, key management and role reconciliation. §8.8 applies these rules to the concrete CMTAT roles.
+
 | ID | Lvl | Prov. | Applies | Statement | Rationale and source | Design implication | Acceptance / test |
 |---|---|---|---|---|---|---|---|
-| HK-GOV-001 | MUST | C | ALL | The framework MUST implement role-based access control with separate roles for at least: mint, burn, address freeze, partial freeze, pause, documents/metadata, allowlist, and rule configuration. | Least privilege. | CMTAT roles (§8.2). | T-GOV-01 role matrix test |
+| HK-GOV-001 | MUST | C | ALL | The framework MUST implement role-based access control with separate roles for at least: mint, burn, address freeze, partial freeze, pause, documents/metadata, whitelist entries, and rule configuration. | Least privilege. | CMTAT roles plus the rule's roles (§8.8). | T-GOV-01 role matrix test |
 | HK-GOV-002 | MUST | C | ALL | `DEFAULT_ADMIN_ROLE` MUST be held only by a high-threshold multisig or MPC policy. It MUST NOT be used for routine operations, and operational roles MUST be granted to other keys. | In CMTAT, `hasRole` returns true for **every** role if the account holds `DEFAULT_ADMIN_ROLE` (`AccessControlModule.sol`, both versions). Admin compromise therefore means total compromise. | Admin = governance multisig + timelock. | T-GOV-02 |
-| HK-GOV-003 | SHOULD | C | ALL | Sensitive administrative actions SHOULD be executed through a timelock with a delay agreed with compliance: role grants, rule-engine or allowlist-mode change, upgrade, deactivation, name or symbol change. Emergency pause MUST NOT be timelocked. | Detect-and-respond window; investor notice. | Not built into CMTAT; use an external timelock contract as admin. | T-GOV-03 |
+| HK-GOV-003 | SHOULD | C | ALL | Sensitive administrative actions SHOULD be executed through a timelock with a delay agreed with compliance: role grants, rule-engine change or rule configuration change, upgrade, deactivation, name or symbol change. Emergency pause MUST NOT be timelocked. | Detect-and-respond window; investor notice. | Not built into CMTAT; use an external timelock contract as admin. | T-GOV-03 |
 | HK-GOV-004 | MUST | C | ALL | Admin transfer MUST be a two-step, documented procedure: grant the new admin, verify, then revoke the old admin. Role revocation MUST be tested before go-live. | OZ `AccessControlUpgradeable` (used by CMTAT) has no built-in two-step admin transfer. | Runbook RB-02. | T-GOV-04 |
 | HK-GOV-005 | MUST | A-derived / B | ALL | Keys for administrative roles MUST be generated, stored and backed up under a documented key-management policy (HSM or MPC, offline generation where practicable, multi-party control), with loss and compromise procedures. | 23EC52 App. A (b)(iv), fn 5 ("loss of administrative cryptographic keys"); HKMA custody Annex ¶11(a); 26EC31 ¶21(c) as baseline. | Custody provider or HSM; key ceremony records. | Key-ceremony audit A-03 |
 | HK-GOV-006 | MUST | C | ALL | The role inventory MUST be reconciled at least monthly, and on every change, against `RoleGranted` / `RoleRevoked` events. | Detect drift and unauthorised grants. | Indexer report. | T-OBS-04 |
 
+**Why governance is designed this way.** One CMTAT property shapes this whole group: the default admin implicitly holds every role (HK-GOV-002). Splitting the operational roles across separate keys limits what each operational key can do if it is compromised, but it does nothing to limit the admin. Two rules follow:
+
+- the admin must be the hardest key to use (high threshold, timelock, no routine use);
+- the actions that must be fast (pause, freeze) belong to separate, lower-threshold keys, which is acceptable because those actions are reversible and move no assets.
+
+Role reconciliation (HK-GOV-006) checks after the fact that this split still holds on-chain.
+
 ### 7.8 Upgradeability and immutability (UPG)
+
+Whether the code can change after deployment and, if it can, under which controls. The default is an immutable contract, replaced by migration and re-issue.
 
 | ID | Lvl | Prov. | Applies | Statement | Rationale and source | Design implication | Acceptance / test |
 |---|---|---|---|---|---|---|---|
 | HK-UPG-001 | MUST | B | ALL | The deployment model (immutable or upgradeable, and the proxy pattern) MUST be decided explicitly, recorded, and disclosed in product documents. | Disclosure of the tokenisation arrangement (26EC22 ¶17); key administrative controls (23EC52 ¶20(d)). | Decision D-ENG-01. | Doc review |
 | HK-UPG-002 | SHOULD | C | ALL (default) | The default SHOULD be an **immutable** (standalone) deployment, with migration by pause → record date → new deployment → re-issue from the register → deactivate the old contract. | Smaller admin attack surface. Upgrade is likely a "material change" (26EC22 ¶21). Burn and re-issue is SFC-recognised (fn 3). CMTAT v3.2→v3.3 upgrades need a reinitializer and document re-registration (`doc/technical/breaking-changes.md`), so upgrades are not free. | CMTAT `*Standalone*` variants. | T-UPG-01 migration rehearsal on a testnet |
-| HK-UPG-003 | MUST (if upgradeable) | B / C | Where chosen | If upgradeable, all of the following apply. (a) The upgrade authority MUST be separate from token operational roles; a transparent proxy with a dedicated ProxyAdmin is preferred over UUPS, where the admin is the upgrader. (b) Upgrades MUST be timelocked with a delay at least as long as the notice period agreed with the regulator and investors. (c) Storage layout MUST be checked (ERC-7201 namespaces). (d) Every new implementation MUST be independently audited before activation. | 26EC22 ¶21; HKMA DLT Annex item 3 fn 2 (backward compatibility, data migration); CMTAT README notes UUPS has "no segregation between contract rights (admin) and the proxy". | CMTAT `*Upgradeable*` (transparent/beacon) or `CMTATUpgradeableUUPS` (`PROXY_UPGRADE_ROLE`). | T-UPG-02 storage-layout diff; T-UPG-03 |
-| HK-UPG-004 | MUST | C | Upgradeable | Implementation contracts MUST be locked against initialisation (`_disableInitializers`), and proxies MUST be initialised atomically at deployment. | Front-running initialisation. | CMTAT implementations call `_disableInitializers()` (AUDIT.md NM-1). | T-UPG-04 |
+| HK-UPG-003 | MUST (if upgradeable) | B / C | Where chosen (EVM binding: proxy patterns) | If upgradeable, all of the following apply. (a) The upgrade authority MUST be separate from token operational roles; a transparent proxy with a dedicated ProxyAdmin is preferred over UUPS, where the admin is the upgrader. (b) Upgrades MUST be timelocked with a delay at least as long as the notice period agreed with the regulator and investors. (c) Storage layout MUST be checked (ERC-7201 namespaces). (d) Every new implementation MUST be independently audited before activation. | 26EC22 ¶21; HKMA DLT Annex item 3 fn 2 (backward compatibility, data migration); CMTAT README notes UUPS has "no segregation between contract rights (admin) and the proxy". | CMTAT `*Upgradeable*` (transparent/beacon) or `CMTATUpgradeableUUPS` (`PROXY_UPGRADE_ROLE`). | T-UPG-02 storage-layout diff; T-UPG-03 |
+| HK-UPG-004 | MUST | C | Upgradeable (EVM binding) | Implementation contracts MUST be locked against initialisation (`_disableInitializers`), and proxies MUST be initialised atomically at deployment. | Front-running initialisation. | CMTAT implementations call `_disableInitializers()` (AUDIT.md NM-1). | T-UPG-04 |
 | HK-UPG-005 | MUST | A (AUTH) | AUTH | Any upgrade, rule-engine replacement, chain change or migration MUST be assessed as a potential "material change to the tokenisation arrangements" requiring prior SFC consultation, and possibly approval, before execution. | 26EC22 ¶21; 26EC23 ¶26. | Change-control gate in the runbook. | Process audit |
 
 ### 7.9 Legal and product documents (DOC)
+
+How the token links to the legal documents that define the rights it represents, and how those links are kept accurate and free of personal data.
 
 | ID | Lvl | Prov. | Applies | Statement | Rationale and source | Design implication | Acceptance / test |
 |---|---|---|---|---|---|---|---|
@@ -373,6 +527,8 @@ Two further rules apply in this document:
 | HK-DOC-003 | MUST NOT | B | ALL | Documents referenced on-chain MUST NOT contain personal data. Non-public documents MUST be referenced by hash only, with access-controlled URIs. | Privacy (23EC52 App. A (e)). | Review gate before `setDocument`. | Doc review |
 
 ### 7.10 Lifecycle and corporate actions (LCA)
+
+Events during the life of the instrument: record dates, distributions, debt data and credit events, holder lists and NAV publication. Most are optional, or are deliberately kept out of the base token.
 
 | ID | Lvl | Prov. | Applies | Statement | Rationale and source | Design implication | Acceptance / test |
 |---|---|---|---|---|---|---|---|
@@ -384,6 +540,8 @@ Two further rules apply in this document:
 
 ### 7.11 Settlement integration (STL)
 
+How the token relates to the cash leg: where finality sits, how a DvP component must be built if one is needed, which cash tokens are acceptable, and when minting and burning happen relative to payment.
+
 | ID | Lvl | Prov. | Applies | Statement | Rationale and source | Design implication | Acceptance / test |
 |---|---|---|---|---|---|---|---|
 | HK-STL-001 | MUST | A (23EC52 ¶20(a); 26EC22 ¶17(a)) | ALL | Product documents MUST state whether on-chain or off-chain settlement is final. The token contract and its documentation MUST NOT claim legal settlement finality beyond what the legal model provides. | Direct disclosure requirement; HKMA DLT Annex item 4. | Precedent D-06: the off-chain register prevails. | Doc review |
@@ -393,14 +551,18 @@ Two further rules apply in this document:
 
 ### 7.12 Custody and recovery (CUS)
 
+How tokens are held (directly, through a custodian or through a nominee) and how a holder gets tokens back after a lost or compromised key.
+
 | ID | Lvl | Prov. | Applies | Statement | Rationale and source | Design implication | Acceptance / test |
 |---|---|---|---|---|---|---|---|
 | HK-CUS-001 | MUST | A-derived / B | ALL | A documented lost-key and compromised-wallet procedure MUST exist: freeze the affected address → verify identity off-chain → recover via forced transfer or burn-and-re-issue to a newly verified eligible address. | 26EC22 fn 3; HKMA custody Annex ¶9 ("permissioned tokens with access controls … may enable recovery of lost assets"). | CMTAT `setAddressFrozen` + `forcedTransfer` or `burnAndMint`. | T-CUS-01 recovery drill |
 | HK-CUS-002 | MUST | B | ALL | Recovery MUST require off-chain identity re-verification and multi-party approval, and MUST be logged (HK-ENF-004). | Social-engineering risk (T-12). | Runbook RB-05. | Tabletop |
-| HK-CUS-003 | MUST | B | ALL | The holding model MUST be defined per product: direct wallet, custodian, nominee or omnibus (e.g. distributor). The allowlist MUST support custodian and omnibus addresses. | 23EC52 App. B; precedent D-06 (distributor nominee). | Allowlist governance for institutional addresses. | T-TRF-04 |
-| HK-CUS-004 | SHOULD | A-derived (HKMA custody Annex ¶10) | ALL | Allowlist changes for custodian and venue addresses SHOULD follow stringent change control (dual approval, monitoring). | HKMA custody Annex ¶10 ("stringent controls and oversight on any change to the … whitelist"). | `ALLOWLIST_ROLE` behind a multisig; alerting. | T-OBS-03 |
+| HK-CUS-003 | MUST | B | ALL | The holding model MUST be defined per product: direct wallet, custodian, nominee or omnibus (e.g. distributor). The whitelist MUST support custodian and omnibus addresses. | 23EC52 App. B; precedent D-06 (distributor nominee). | Whitelist governance for institutional addresses. | T-TRF-04 |
+| HK-CUS-004 | SHOULD | A-derived (HKMA custody Annex ¶10) | ALL | Whitelist changes for custodian and venue addresses SHOULD follow stringent change control (dual approval, monitoring). | HKMA custody Annex ¶10 ("stringent controls and oversight on any change to the … whitelist"). | `ADDRESS_LIST_ADD_ROLE` for these entries behind a multisig, or an off-chain dual approval before the service adds them; alerting. | T-OBS-03 |
 
 ### 7.13 Privacy (PRV)
+
+Keeping personal data off a public ledger: what may appear in storage, events and reference fields, and how the choice of network is justified against the product's privacy needs.
 
 | ID | Lvl | Prov. | Applies | Statement | Rationale and source | Design implication | Acceptance / test |
 |---|---|---|---|---|---|---|---|
@@ -411,22 +573,28 @@ Two further rules apply in this document:
 
 ### 7.14 Interoperability (INT)
 
+Which external standards the token exposes to other systems, and which features (bridges, meta-transactions, permit, callbacks) stay disabled unless there is a documented need.
+
 | ID | Lvl | Prov. | Applies | Statement | Rationale and source | Design implication | Acceptance / test |
 |---|---|---|---|---|---|---|---|
-| HK-INT-001 | SHOULD | C | ALL | The token SHOULD advertise supported interfaces via ERC-165. | Integrator detection. | v3.3.0 advertises ERC-7943, ERC-1643, ERC-8343, ERC-5679, etc. (§8). | T-INT-01 |
-| HK-INT-002 | MUST NOT | C | ALL (base) | Cross-chain or bridge functionality MUST NOT be enabled in the base scope. If later required, it MUST be separately threat-modelled, with supply reconciliation across chains. | Bridge risk; supply integrity. | Use a variant without cross-chain functions (Allowlist), or never grant `CROSS_CHAIN_ROLE`; never set a CCIP admin. | T-INT-02 role absent / functions revert |
-| HK-INT-003 | SHOULD NOT | C | ALL | Meta-transactions (ERC-2771) SHOULD NOT be enabled unless required. If enabled, the forwarder MUST be audited and MUST NOT hold any role (in particular `CROSS_CHAIN_ROLE`). | AUDIT.md NM-4. | The forwarder is fixed at construction in CMTAT. Setting it to `address(0)` is assumed to disable trusted forwarding (**verify in audit**). | T-INT-03 |
-| HK-INT-004 | MAY | C | ALL | ERC-2612 permit and ERC-1363 callbacks MAY be enabled. If they are, they MUST pass the same validation as `approve` and `transfer` (HK-TRF-008). | Bypass and reentrancy surface. | v3.3.0 Permit and ERC-1363 variants; `ValidationModuleAllowance`. | T-SEC-03 |
+| HK-INT-001 | SHOULD | C | ALL (EVM binding) | The token SHOULD advertise supported interfaces via ERC-165. | Integrator detection. | v3.3.0 advertises ERC-7943, ERC-1643, ERC-8343, ERC-5679, etc. (§8). | T-INT-01 |
+| HK-INT-002 | MUST NOT | C | ALL (base) | Cross-chain or bridge functionality MUST NOT be enabled in the base scope. If later required, it MUST be separately threat-modelled, with supply reconciliation across chains. | Bridge risk; supply integrity. | The Standard variant contains ERC-7802 and CCIP code: never grant `CROSS_CHAIN_ROLE`; never set a CCIP admin. | T-INT-02 role absent / functions revert |
+| HK-INT-003 | SHOULD NOT | C | ALL (EVM binding) | Meta-transactions (ERC-2771) SHOULD NOT be enabled unless required. If enabled, the forwarder MUST be audited and MUST NOT hold any role (in particular `CROSS_CHAIN_ROLE`). | AUDIT.md NM-4. | The forwarder is fixed at construction in CMTAT. Setting it to `address(0)` is assumed to disable trusted forwarding (**verify in audit**). | T-INT-03 |
+| HK-INT-004 | MAY | C | ALL (EVM binding) | ERC-2612 permit and ERC-1363 callbacks MAY be enabled. If they are, they MUST pass the same validation as `approve` and `transfer` (HK-TRF-008). | Bypass and reentrancy surface. | v3.3.0 Permit and ERC-1363 variants; `ValidationModuleAllowance`. | T-SEC-03 |
 
 ### 7.15 Observability (OBS)
 
+What the token must emit and what the operator must watch, so that every privileged action is visible and the ledger can be reconciled with the register.
+
 | ID | Lvl | Prov. | Applies | Statement | Rationale and source | Design implication | Acceptance / test |
 |---|---|---|---|---|---|---|---|
-| HK-OBS-001 | MUST | C | ALL | Events MUST be emitted for: mint, burn, freeze/unfreeze, partial freeze/unfreeze, forced transfer, pause/unpause, deactivation, role changes, rule or allowlist configuration, allowlist entries, metadata and document updates. | Auditability. | CMTAT events (§8, row "Events"). | T-OBS-01 every privileged function emits |
+| HK-OBS-001 | MUST | C | ALL | Events MUST be emitted for: mint, burn, freeze/unfreeze, partial freeze/unfreeze, forced transfer, pause/unpause, deactivation, role changes, rule-engine and rule configuration, whitelist entries, metadata and document updates. | Auditability. | CMTAT events (§8, row "Events"). | T-OBS-01 every privileged function emits |
 | HK-OBS-002 | MUST | A-derived (23EC52 App. A (c)(iii)) | ALL | An independent indexer MUST reconcile on-chain total supply and balances (and frozen amounts) with the register at least daily and at every dealing cut-off. Breaks MUST raise an incident. | Regular reconciliation between extrinsic-rights records and ledger tokens. | §9.3. | T-OPS-02 |
 | HK-OBS-003 | MUST | C | ALL | Privileged-role transactions MUST be monitored in real time and alerted to independent staff. | Detect key compromise (T-01). | Monitoring service. | T-OBS-03 |
 
 ### 7.16 Security assurance (SEC)
+
+Assurance needed before and after deployment: an independent audit, disclosure of audit status, invariant tests, static analysis, review of external calls, and toolchain compatibility.
 
 | ID | Lvl | Prov. | Applies | Statement | Rationale and source | Design implication | Acceptance / test |
 |---|---|---|---|---|---|---|---|
@@ -435,9 +603,11 @@ Two further rules apply in this document:
 | HK-SEC-003 | MUST | C | ALL | Invariant tests MUST cover at least: Σ balances = `totalSupply`; `frozen(a) ≤ balance(a)`; no transfer while paused; no transfer from, to or by frozen accounts; no non-eligible holder gains a balance except via documented enforcement; supply changes only via mint, burn or forced burn. | Core safety properties. | Foundry or Echidna/Medusa. | T-SEC-01..05 |
 | HK-SEC-004 | SHOULD | C | ALL | Static analysis and fuzzing SHOULD run in CI, with every finding triaged and recorded. | Defence-in-depth. | Slither, Aderyn (as used by CMTAT). | CI evidence |
 | HK-SEC-005 | MUST | C | ALL | All external calls (rule engine, snapshot engine, ERC-1363 receivers) MUST be reviewed for reentrancy and failure modes. External engines MUST be treated as trusted, audited components under the same change control. | v3.3.0 added `ReentrancyGuardTransient` on the RuleEngine path in some variants only. | Prefer no external engines in P1. | T-SEC-06 |
-| HK-SEC-006 | MUST | C | ALL | The compiler version and EVM target MUST be supported by the target chain. | v3.3.0 targets the `osaka` EVM (solc 0.8.38); v3.0.0 targets `prague` (solc 0.8.30). | Verify chain hard-fork support. | T-SEC-07 deployment dry-run |
+| HK-SEC-006 | MUST | C | ALL (EVM binding) | The compiler version and EVM target MUST be supported by the target chain. | v3.3.0 targets the `osaka` EVM (solc 0.8.38); v3.0.0 targets `prague` (solc 0.8.30). | Verify chain hard-fork support. | T-SEC-07 deployment dry-run |
 
 ### 7.17 Operations (OPS)
+
+Operational duties around the token: runbooks, chain migration, deployment review, staffing, regulator consultation and fork handling.
 
 | ID | Lvl | Prov. | Applies | Statement | Rationale and source | Design implication | Acceptance / test |
 |---|---|---|---|---|---|---|---|
@@ -448,22 +618,161 @@ Two further rules apply in this document:
 | HK-OPS-005 | MUST | A (26EC22 ¶20–21; 23EC52 ¶35) | AUTH, TS | Prior consultation or notification with the SFC (and the HKMA for registered institutions) MUST be completed before launch and before material changes. | Direct requirement. | Regulatory workstream. | Process audit |
 | HK-OPS-006 | MUST | B | ALL | A chain-fork and reorganisation policy MUST define the canonical chain, the confirmation depth used for register updates, and the handling of reorged transactions. | 23EC52 fn 5 (forks), App. A (b)(ii) (51% attack, finality). | Indexer confirmation depth. | T-OPS-05 |
 
+### Main Hong Kong references for §7
+
+The Hong Kong sources cited most often in the *Rationale and source* column. Paragraph numbers are given in each requirement.
+
+- [SFC circular 23EC52 (2 Nov 2023), tokenised securities-related activities](https://apps.sfc.hk/edistributionWeb/gateway/EN/circular/doc?refNo=23EC52): ¶13, ¶20, ¶27, ¶31–33.
+- [23EC52 Appendix (Parts A and B)](https://apps.sfc.hk/edistributionWeb/api/circular/openAppendix?lang=EN&refNo=23EC52&appendix=0): Part A (b)(i) audit, (b)(iv) mint/burn/reversal controls, (c)(iii) reconciliation, (d) BCP and migration, (e) privacy, (f) AML transfer controls; Part B custody.
+- [SFC circular 26EC22 (revised 20 Apr 2026), tokenisation of SFC-authorised investment products](https://apps.sfc.hk/edistributionWeb/gateway/EN/circular/doc?refNo=26EC22): ¶10–21 and fn 2–3.
+- [SFC circular 26EC23 (20 Apr 2026), secondary trading of tokenised SFC-authorised products](https://apps.sfc.hk/edistributionWeb/gateway/EN/circular/doc?refNo=26EC23): ¶15(d), ¶20, ¶22, ¶26.
+- [SFC circular 25EC57 (3 Nov 2025), expansion of VATP products and services](https://apps.sfc.hk/edistributionWeb/gateway/EN/circular/doc?refNo=25EC57): ¶13 whitelisting for VATP custody.
+- [SFC circular 26EC31 (revised 27 May 2026), funds with virtual-asset exposure](https://apps.sfc.hk/edistributionWeb/gateway/EN/circular/doc?refNo=26EC31): ¶2 cash-leg exclusion, ¶21(c) key management.
+- [HKMA, Sale and distribution of tokenised products (20 Feb 2024)](https://brdr.hkma.gov.hk/eng/doc-ldg/docId/getPdf/20240220-10-EN/20240220-10-EN.pdf): audits and administrative controls for bank-distributed tokenised products.
+- [HKMA custody guidance Annex (27 May 2026)](https://brdr.hkma.gov.hk/eng/doc-ldg/docId/getPdf/20260527-7-EN/20260527-7-EN.pdf): ¶9 recovery of lost assets, ¶10 whitelist change control, ¶11(a) key generation.
+- [HKMA, Risk management considerations related to the use of DLT (16 Apr 2024)](https://brdr.hkma.gov.hk/eng/doc-ldg/docId/getPdf/20240416-1-EN/20240416-1-EN.pdf): smart-contract fitness, finality, interoperability, key management.
+
 ---
 
-## 8. Four-way comparison matrix: ERC-20 · CMTAT specification · CMTAT v3.0.0 · CMTAT v3.3.0
+## 8. Comparison with the CMTAT standard and analysis of the CMTAT EVM implementation
 
-### Baselines and pinning
+This section has two parts. **Part A (§8.1–§8.4)** compares the Hong Kong requirements of §7 with the **CMTAT standard** itself: the chain-agnostic functional specification published by CMTA. That comparison holds whatever the ledger: EVM, Tezos, Solana, Aztec, Canton or any other. **Part B (§8.5–§8.8)** analyses the **CMTAT EVM implementation** (Solidity), comparing ERC-20, the standard, CMTAT v3.0.0 and CMTAT v3.3.0 feature by feature. It ends with the role map of the recommended EVM configuration.
+
+### Part A: chain-agnostic comparison with the CMTAT standard
+
+Part A uses only the CMTA documents (functional specification and equivalency template), never the code. Its conclusions therefore hold on any ledger.
+
+### 8.1 Method and sources
+
+The comparison reads the standard as a list of functions, not as code. Each Hong Kong requirement is mapped to the function(s) of the standard that serve it, and the result says how far the standard alone covers the requirement. Because nothing in Part A depends on a programming language or a ledger, it can be reused for a non-EVM implementation. It is the Hong Kong layer that sits on top of a CMTAT equivalency assessment.
+
+| Source | Version | Location |
+|---|---|---|
+| *CMTAT Framework: Blockchain agnostic functional specifications* | June 2026 (functions #1–42) | `submodule/cmtat-analysis/EVM/CMTAT-equivalency-assessment/doc/cmtat-framework-functional-specifications-june-2026.pdf` |
+| *CMTAT Equivalency Assessment Criteria* (template for assessing an implementation against the standard) | Template v0.4.0 (`README.md` at commit `bac6380`); PDF v0.3.0 | `submodule/cmtat-analysis/EVM/CMTAT-equivalency-assessment/README.md` and `specification/CMTAT_Equivalency_Assessment_Specificationv0.3.0.pdf` |
+
+Column meanings in §8.2:
+
+- **Std #**: function number in the functional specification (*attr.* = token attribute in spec §3.1.1).
+- **EQA #**: criterion number in the equivalency template (61 criteria). Implementations on any ledger are assessed against these numbers.
+- **In standard**: *Mandatory*, *Optional*, or *Not in standard*.
+- **Coverage**: how far the standard alone meets the Hong Kong requirement:
+  - *Covered*: the standard's function meets the requirement.
+  - *Partial*: the function exists, but Hong Kong needs more, such as a stricter level, a control around the function, or a disclosure.
+  - *Not covered*: the standard is silent; the requirement must be met by the implementation, an extra module or an off-chain process.
+- **Layer options**: where the function can live on any ledger, using the vocabulary of the equivalency template:
+  - `ledger`: a native feature of the ledger;
+  - `contract`: smart contract;
+  - `off-chain`: a component outside the ledger.
+
+Two discrepancies between the CMTA documents are worth knowing:
+
+- **Access control.** The functional specification lists the Authorization module (#24–26) as *optional*. The equivalency template counts the matching criteria (29–31) among its 19 *mandatory* criteria. This specification follows the stricter reading: HK-GOV-001 is a MUST.
+- **Freeze in the EVM implementation.** The template notes that the EVM implementation merges freeze and unfreeze into one function, `setAddressFrozen`, for ERC-3643 compatibility. It also says other ledgers may split them. Both satisfy criteria 19–20.
+
+### 8.2 Chain-agnostic matrix: Hong Kong requirements vs the CMTAT standard
+
+The matrix lists the Hong Kong requirements in the order of the standard's modules. The rows marked *Not in standard* come after them.
+
+| Feature | Std # | EQA # | In standard | HK requirement(s) | HK level | Coverage | What Hong Kong adds to the standard | Layer options |
+|---|---|---|---|---|---|---|---|---|
+| Name | attr. | 1 | Mandatory | HK-TOK-005 | SHOULD | Covered | Admin-only, evented changes | `contract` / `ledger` |
+| Reference to legally required documentation | attr. | 2 | Mandatory | HK-DOC-001..003 | MUST | Partial | A cryptographic hash next to each URI, an evented version history, and no personal data in referenced documents | `contract` + `off-chain` repository |
+| Decimals (zero unless fractions are lawful) | #11 + attr. | 3 | Mandatory | HK-TOK-003 | MUST | Covered | Fixed at deployment and immutable | `contract` / `ledger` |
+| Ticker symbol, token ID (ISIN or class code) | attr. | 4–5 | Optional | HK-TOK-005 | SHOULD | Covered | — | `contract` / `ledger` |
+| Version | — (EQA only) | 6 | Optional | HK-TOK-005 | SHOULD | Covered | — | `contract` / `ledger` |
+| Know total supply, know balance, transfer | #1–3 | 7–9 | Mandatory | HK-TOK-001, -002, -004 | MUST | Covered | Use the ledger's standard fungible-token interface (ERC-20 on EVM, §8.6) | `contract` / `ledger` |
+| Create tokens | #4 | 10 | Mandatory | HK-ISS-001, -002, -003, -005, -007 | MUST / SHOULD | Partial | A dedicated minter role, an eligible recipient, maker-checker approval, minting only after the register entry exists, and a reference on each mint | `contract` + `off-chain` workflow |
+| Supply cap | — | — | Not in standard | HK-ISS-004 | SHOULD (fixed-size) | Not covered | Over-issuance defence for fixed-size instruments | `contract` (rule) |
+| Cancel tokens | #5 | 11 | Mandatory | HK-RED-002, -005 | MUST | Covered | Issuer burn only, under a burner role | `contract` / `ledger` |
+| Redemption workflow and extinguishment of rights | — | — | Not in standard | HK-RED-001, -004, HK-STL-004 | MUST / SHOULD | Not covered | The documents must say which event ends the holder's rights; cash is handled off-chain | `off-chain` |
+| User-approved cancellation (self-burn) | #41 | 12 | Optional | HK-RED-002 | MUST NOT (default) | Covered | Disabled unless the terms allow self-cancellation | `contract` |
+| Atomic burn-and-mint | §2.1 | — | Optional (multicall, `burnAndMint`, or native batching) | HK-RED-003, HK-CUS-001 | SHOULD | Covered | Reserved to a recovery authority | `contract` / `ledger` (atomic batch) |
+| Approve (delegated transfer) | #42 | 13 | Optional, "strongly recommended" | HK-TRF-006, HK-INT-004 | MUST (spender checked) | Partial | A frozen or non-eligible spender must not move tokens | `contract` / `ledger` |
+| Pause, unpause, know pause status | #6–8 | 14–16 | Mandatory | HK-EMG-001, -004, -005 | MUST | Covered | 24/7 operability; fast pause, slower unpause | `contract` / `ledger` |
+| Pause scope for issuer mint and burn | #6 ("up to the issuer") | — | Issuer choice | HK-EMG-002 | MUST (documented) | Partial | The chosen scope must be documented and tested | `contract` |
+| Deactivate, know deactivate status | #9–10 | 17–18 | Mandatory | HK-EMG-003, HK-RED-005, HK-OPS-002 | MUST | Covered | Used as the last step of maturity and migration | `contract` / `ledger` |
+| Freeze, unfreeze, know frozen status | #12–14 | 19–21 | Mandatory | HK-ENF-001, -004, -005 | MUST | Partial | An opaque reason reference on each action, documented due process, and a reconstructable log | `contract` / `ledger` |
+| Enforce a transfer (forced transfer) | #37 | 22 | Optional | HK-ENF-003, HK-CUS-001 | MAY (legal basis) | Partial | Only with a legal basis in the documents; high-threshold authority; eligible destination; dedicated event; disclosure | `contract` / `ledger` (e.g. clawback) |
+| Partial freeze, active and frozen balance | #38–40 | 23–25 | Optional | HK-ENF-002 | SHOULD | Covered | Invariant: frozen amount never exceeds the balance | `contract` |
+| Conditional transfer request and approval | #21–22 | 26–27 | Optional | HK-TRF-004, -005 | SHOULD / MUST (if secondary trading) | Partial | Venue-only and no-P2P rules per investor class (26EC23 ¶15(d)) need rule-based checks, not only per-transfer approval | `contract` (rules) / `off-chain` approval |
+| Assign to whitelist | #23 | 28 | **Optional** | HK-TRF-001, -002, -009, HK-CUS-003, -004 | **MUST** on public-permissionless networks | Partial | Stricter level (26EC22 ¶13 "permissioned token"); sender, receiver and spender all checked; eligibility decided off-chain; only a flag on-chain; whitelist active before the first issuance; change control on custodian and venue entries | `contract` / `ledger` (authorisation flags) + `off-chain` eligibility |
+| Pre-transfer check (read-only) | — (EQA restriction guideline: read path, non-numbered) | — | Not in standard | HK-TRF-003 | MUST | Not covered | Wallets, custodians and VATPs must be able to simulate a transfer | `contract` / `ledger` |
+| No bypass of restrictions | — | — | Not in standard | HK-TRF-008 | MUST | Not covered | Every path that moves value passes the same checks, except documented enforcement | `contract` |
+| Grant role, revoke role, role attribution | #24–26 | 29–31 | Optional (spec) / **Mandatory** (EQA) | HK-GOV-001 | MUST | Covered | — | `contract` / `ledger` (multisig, account authorities) |
+| Admin protection: threshold, timelock, two-step transfer, key management, role reconciliation | §2.7 (governance at token level, delegable) | — | Not in standard | HK-GOV-002..006 | MUST / SHOULD | Not covered | The governance model of §8.8 | `contract` + `off-chain` |
+| Snapshot | #15–20 | 32–37 | Optional | HK-LCA-001 | MAY | Covered | Off-chain register by default | `contract` / `off-chain` |
+| Distribution | #27–32 | 38–43 | Optional | HK-LCA-002 | SHOULD NOT (in base) | Covered (as option) | Kept out of the base token; paying agent off-chain | `off-chain` (default) |
+| Credit events | #33–36 | 44–47 | Optional | HK-LCA-003 | SHOULD (P-DEBT) | Covered | — | `contract` |
+| Debt attributes | attr. (debt) | 48–61 | Optional | HK-LCA-003 | SHOULD (P-DEBT) | Covered | — | `contract` / `off-chain` (terms) |
+| NAV / price data | — | — | Not in standard | HK-TOK-006, HK-LCA-005 | SHOULD NOT / MUST | Not covered | No NAV arithmetic in the base token; disclosed source if published | `off-chain` |
+| Holder enumeration | — | — | Not in standard | HK-LCA-004 | MAY | Not covered | Bounded reads if enabled | `contract` / `off-chain` indexer |
+| Events and audit trail | — | — | Not in standard | HK-ISS-005, HK-OBS-001..003 | MUST | Not covered | Every privileged action emits a record; independent monitoring | `contract` / `ledger` + `off-chain` indexer |
+| Register reconciliation | — | — | Not in standard | HK-OBS-002, HK-ISS-007 | MUST | Not covered | Daily and cut-off reconciliation with the golden-source register | `off-chain` |
+| Upgrade and migration | — (spec §4.1: proxies are platform-specific) | — | Not in standard | HK-UPG-001..005, HK-OPS-002 | MUST / SHOULD | Not covered | Immutable by default; migration by deactivate and re-issue (uses #9 and #4) | `contract` / `off-chain` |
+| Privacy of on-chain data | #14 note (visibility on private ledgers) | — (EQA privacy guideline) | Partly | HK-PRV-001..004 | MUST / MUST NOT | Partial | No personal data in state, events or reference fields; justified network choice | `ledger` + `off-chain` |
+| Security audit | §2.4 (users must check audit status) | — | Disclaimer only | HK-SEC-001, -002 | MUST | Partial | An independent audit of the exact code and configuration before production, disclosed to investors | `off-chain` (assurance) |
+| Cross-chain transfer | — (EQA cross-chain guideline) | — | Not in standard | HK-INT-002 | MUST NOT (base) | n/a | Excluded from the base scope | — |
+| Gasless / fee payer | §4.1 (EVM feature) | — (EQA extended) | Not in standard | HK-INT-003 | SHOULD NOT | n/a | Disabled unless needed | — |
+| Settlement (DvP), cash leg | — | — | Not in standard | HK-STL-001..004 | MUST / SHOULD | Not covered | Finality disclosure; separate DvP component if any | `off-chain` / separate `contract` |
+
+### 8.3 Coverage summary
+
+The 39 rows of §8.2 break down as follows:
+
+| Coverage | Rows | Features |
+|---|---:|---|
+| Covered | 16 | Name; Decimals (zero unless fractions are lawful); Ticker symbol, token ID (ISIN or class code); Version; Know total supply, know balance, transfer; Cancel tokens; User-approved cancellation (self-burn); Atomic burn-and-mint; Pause, unpause, know pause status; Deactivate, know deactivate status; Partial freeze, active and frozen balance; Grant role, revoke role, role attribution; Snapshot; Distribution; Credit events; Debt attributes |
+| Partial | 10 | Reference to legally required documentation; Create tokens; Approve (delegated transfer); Pause scope for issuer mint and burn; Freeze, unfreeze, know frozen status; Enforce a transfer (forced transfer); Conditional transfer request and approval; Assign to whitelist; Privacy of on-chain data; Security audit |
+| Not covered | 11 | Supply cap; Redemption workflow and extinguishment of rights; Pre-transfer check (read-only); No bypass of restrictions; Admin protection: threshold, timelock, two-step transfer, key management, role reconciliation; NAV / price data; Holder enumeration; Events and audit trail; Register reconciliation; Upgrade and migration; Settlement (DvP), cash leg |
+| n/a | 2 | Cross-chain transfer; Gasless / fee payer |
+
+Every **mandatory** function of the standard serves at least one Hong Kong requirement, and no Hong Kong requirement conflicts with the standard. The standard is therefore a sound functional base. What Hong Kong adds falls into four groups:
+
+1. **Stricter levels.** The whitelist (#23) is optional in the standard but mandatory for Hong Kong on public-permissionless networks (26EC22 ¶13). Access control is optional in the functional specification but mandatory here.
+2. **Controls around the functions.** These cover who may call each function, with which approval, and with which reference and record: maker-checker on mint, legal basis for forced transfer, change control on the whitelist, and admin protection.
+3. **Operational duties the standard leaves out:** events, reconciliation with the register, the redemption workflow, migration, audit and disclosure.
+4. **Things this specification keeps out of the token:** on-chain distributions (an optional module of the standard), NAV arithmetic, cross-chain transfers and gasless transactions.
+
+### 8.4 Using Part A on a non-EVM ledger
+
+To apply this specification to a CMTAT implementation on another ledger:
+
+1. Fill a CMTAT equivalency assessment for that implementation (template v0.4.0, criteria 1–61). A mandatory criterion answered `n` rules the implementation out. A `partial` answer must be read against the matching row of §8.2.
+2. For each row of §8.2 marked *Partial* or *Not covered*, record how the implementation meets the Hong Kong addition, and in which layer: `ledger`, `contract` or `off-chain`.
+3. Replace the EVM-specific requirements by their equivalent on the target ledger:
+   - HK-TOK-001, -002 and -004 (EIP-20 interface and semantics);
+   - HK-INT-001, -003 and -004 (ERC-165, ERC-2771, permit/ERC-1363);
+   - HK-UPG-003 and -004 (proxy pattern, initialiser lock);
+   - HK-SEC-006 (compiler and EVM version).
+
+   These are marked *EVM binding* in §7.
+4. Re-run the threat model (§11) for the ledger's own risks: finality, native authorities such as freeze or clawback, account opt-in, and data visibility.
+
+The CMTA repositories in the project submodule include implementations for Tezos (FA2), Solana, Cardano, Aztec and Canton (`submodule/cmtat-analysis/blockchain/`, `confidentiality/`). They are **not** assessed in this document.
+
+### Part B: analysis of the CMTAT EVM implementation
+
+Part B checks the same requirements against the Solidity code. It compares ERC-20, the standard (as a reminder column), CMTAT v3.0.0 and CMTAT v3.3.0, and explains the recommended EVM configuration: CMTAT Standard with the whitelist rule.
+
+### 8.5 Baselines and pinning
+
+The exact versions compared in Part B, so every cell in the matrix can be checked against a fixed text or commit. The code was read in the project submodule, `submodule/cmtat-analysis` (commit `77cb73c`).
 
 | Baseline | Pin | Source |
 |---|---|---|
 | **ERC-20** | EIP-20, status Final | https://eips.ethereum.org/EIPS/eip-20 |
 | **CMTAT spec** | *CMTAT Framework: Blockchain agnostic functional specifications*, June 2026 (numbering #1–42). The September 2025 edition (#1–34) was in force at v3.0.0. | cmta.ch (§16) |
-| **v3.0.0** | Tag `v3.0.0`, commit `69eecc97`, released 2025-08-28 | Paths relative to the repository root |
-| **v3.3.0** | Tag `v3.3.0`, commit `08b4fd02`, released 2026-11-04 | Paths relative to the repository root |
+| **v3.0.0** | Tag `v3.0.0`, commit `69eecc97`, released 2025-08-28 | `submodule/cmtat-analysis/EVM/CMTAT-v3.0.0`; paths relative to that root |
+| **v3.3.0** | Tag `v3.3.0`, commit `08b4fd02`, released 2026-11-04 | `submodule/cmtat-analysis/EVM/CMTAT`; paths relative to that root |
+| **RuleEngine** | `v3.0.0-rc7`, commit `b41b9b69` | `submodule/cmtat-analysis/EVM/RuleEngine` |
+| **Rules** (incl. `RuleWhitelist`) | `v0.7.0`, commit `492f7a5a` | `submodule/cmtat-analysis/EVM/Rules` |
 
 **Is v3.3.0 the latest stable release?** Yes, as of 2026-11-18: it is the GitHub "Latest" release, and no newer release, pre-release or tag exists. The brief's "v3.30" is interpreted as v3.3.0. Note that v3.3.0-rc2 to rc4 were *not* flagged as pre-releases on GitHub, but they are release candidates and are not treated as stable here.
 
-### Cell vocabulary
+#### Cell vocabulary
+
+The words used in the matrix cells of §8.6 and what each one means.
 
 | Term | Meaning |
 |---|---|
@@ -476,6 +785,10 @@ Two further rules apply in this document:
 | **Unclear** | Sources ambiguous. |
 
 The spec column reports **specification** text, not code. The v3.x columns report **source code at the tag**.
+
+### 8.6 EVM feature matrix
+
+The four-way matrix: ERC-20, the CMTAT standard (as a reminder of §8.2), CMTAT v3.0.0 and CMTAT v3.3.0, one row per feature, each tied to its requirement, test and open decision.
 
 > **Matrix scope note.** The ERC-20 standard defines interface only. Every regulated-asset control below (mint, burn, freeze, pause, roles, documents) is "Not supported" in ERC-20. That does not prevent an ERC-20 token from adding them.
 
@@ -493,8 +806,8 @@ The spec column reports **specification** text, not code. The v3.x columns repor
 | 10 | Holder burn / `burnFrom` | HK-RED-002 | MUST NOT (default) | Not supported | #41 user-approved cancel (optional) | `burnFrom` and `burn(uint256)` with `BURNER_FROM_ROLE` (cross-chain variants) | `burnFrom` (`BURNER_FROM_ROLE`); `burn(uint256)` (new `BURNER_SELF_ROLE`) | Self-cancellation is rarely in the terms | v3.3.0 `.../options/ERC20CrossChainModule.sol` | Do not grant these roles | T-RED-01 | — |
 | 11 | Burn-and-mint (atomic) | HK-RED-003 | SHOULD | Not supported | §2.1 optional (multicall or `burnAndMint`) | `burnAndMint` (needs `BURNER_ROLE` + `MINTER_ROLE`) | Same | Burn and re-issue (26EC22 fn 3) | `contracts/modules/0_CMTATBaseCommon.sol` | Recovery multisig holds both roles | T-RED-02 | — |
 | 12 | Redemption workflow | HK-RED-001, -004 | MUST (docs) / SHOULD | Not supported | Debt #35 "flag redeemed" only | **No redeem function.** `flagRedeemed` is informational (Debt variant) | Same | Finality and ownership disclosure | `contracts/interfaces/tokenization/ICMTAT.sol` | Off-chain workflow + burn (§9.4) | T-RED-03 | — |
-| 13 | External transfer-rule hook | HK-TRF-001, -007 | MUST (one of 13/14) | Not supported | Validation module #21–23 (optional) | `ValidationModuleRuleEngine.setRuleEngine` (`DEFAULT_ADMIN_ROLE`); `IRuleEngine` (ERC-1404 + ERC-7551 + ERC-3643 compliance) | Same; `IRuleEngine` needs ERC-165; ERC-1404 split out (3.2.0); operator passed (3.3.0); reentrancy guard on Standard, Snapshot and 7551 variants | Permissioned token (26EC22 ¶13) | `contracts/modules/3_CMTATBaseRuleEngine.sol`; RuleEngine v3.0.0-rc7 (**unaudited**) | P2 profile only | T-TRF-01..05 | D-ENG-02 RuleEngine vs allowlist |
-| 14 | Built-in allowlist | HK-TRF-001 | MUST (one of 13/14) | Not supported | #23 "assign to whitelist" | Allowlist variant: `setAddressAllowlist`, `batchSetAddressAllowlist`, `enableAllowlist` (`ALLOWLIST_ROLE`) | Same; plus ERC-7551 enforcement overloads | Whitelisting named in 23EC52 ¶31, 25EC57 ¶13 | `contracts/modules/wrapper/options/AllowlistModule.sol` | **P1 default** | T-TRF-01 | HK-TRF-009 enable-flag governance |
+| 13 | External transfer-rule hook + `RuleWhitelist` | HK-TRF-001, -007, -009 | MUST (one of 13/14) | Not supported | Validation module #21–23 (optional) | `ValidationModuleRuleEngine.setRuleEngine` (`DEFAULT_ADMIN_ROLE`); `IRuleEngine` (ERC-1404 + ERC-7551 + ERC-3643 compliance) | Same; `IRuleEngine` needs ERC-165; ERC-1404 split out (3.2.0); operator passed (3.3.0); reentrancy guard on Standard, Snapshot and 7551 variants. A zero rule-engine address skips all rule checks | Permissioned token (26EC22 ¶13) | `contracts/modules/3_CMTATBaseRuleEngine.sol`; Rules v0.7.0 `RuleWhitelist` (direct mode) and RuleEngine v3.0.0-rc7 (both **unaudited**) | **P1 default**: `RuleWhitelist` set directly; P2: RuleEngine + rules | T-TRF-01..05 | D-ENG-02 single rule vs RuleEngine |
+| 14 | Built-in allowlist | HK-TRF-001 | MUST (one of 13/14) | Not supported | #23 "assign to whitelist" | Allowlist variant: `setAddressAllowlist`, `batchSetAddressAllowlist`, `enableAllowlist` (`ALLOWLIST_ROLE`) | Same; plus ERC-7551 enforcement overloads | Whitelisting named in 23EC52 ¶31, 25EC57 ¶13 | `contracts/modules/wrapper/options/AllowlistModule.sol` | Alternative to P1 (§10.1) | T-TRF-01 | One role controls both the entries and the on/off switch |
 | 15 | Pre-transfer check views | HK-TRF-003 | MUST | Not supported | Not specified | `canTransfer` / `canTransferFrom` (all variants); ERC-1404 views (RuleEngine variants) | Same + ERC-7943 `canSend` / `canReceive`; ERC-1404 advertised via ERC-165 | Wallet and VATP pre-checks | `.../controllers/ValidationModule.sol` | Use `canTransferFrom` | T-TRF-02 | — |
 | 16 | Address freeze | HK-ENF-001 | MUST | Not supported | #12–14 mandatory | `EnforcementModule.setAddressFrozen` (`ENFORCER_ROLE`); event `AddressFrozen(…, data)` | Same; freezing `address(0)` rejected | AML controls (23EC52 App. A (f)) | `.../core/EnforcementModule.sol` | Use | T-ENF-01 | — |
 | 17 | Partial-amount freeze | HK-ENF-002 | SHOULD | Not supported | #38–40 optional | `ERC20EnforcementModule` `freeze` / `unfreezePartialTokens` (`ERC20ENFORCER_ROLE`); not in Light | Same + `setFrozenTokens` (ERC-7943); **frozen > balance fixed** | Pledges, court orders | `.../extensions/ERC20EnforcementModule.sol` | Use v3.3.0 semantics | T-ENF-02 | — |
@@ -502,7 +815,7 @@ The spec column reports **specification** text, not code. The v3.x columns repor
 | 19 | Pause | HK-EMG-001 | MUST | Not supported | #6–8 mandatory | `PauseModule` (`PAUSER_ROLE`) | Same | Suspension (26EC23 ¶22) | `.../core/PauseModule.sol` | Emergency multisig | T-EMG-01 | — |
 | 20 | Pause scope (issuer mint/burn) | HK-EMG-002 | MUST (documented) | N/A | Issuer decides whether mint/burn are affected | Pause does **not** block issuer mint, burn or forcedTransfer (HAL-01 design) | Same | Incident containment vs corrective action | Halborn report; `hallobrn-review.md` | Document; add an issuance pause only if required | T-EMG-02 | D-PRD-04 |
 | 21 | Deactivation | HK-EMG-003 | MUST | Not supported | #9–10 mandatory | `deactivateContract` (`DEFAULT_ADMIN_ROLE`, requires pause); event `Deactivated` | Same; `IERC8343` (draft ERC-8343) | End of life, migration | `.../core/PauseModule.sol` | Final step in migration and maturity | T-EMG-03 | — |
-| 22 | RBAC | HK-GOV-001 | MUST | Not supported | #24–26 optional | OZ `AccessControlUpgradeable`; per-module roles | Same; `_authorize*` hooks allow swapping the access-control scheme (3.1.0) | Least privilege | `.../security/AccessControlModule.sol` | Role matrix §8.2 | T-GOV-01 | — |
+| 22 | RBAC | HK-GOV-001 | MUST | Not supported | #24–26 optional | OZ `AccessControlUpgradeable`; per-module roles | Same; `_authorize*` hooks allow swapping the access-control scheme (3.1.0) | Least privilege | `.../security/AccessControlModule.sol` | Role matrix §8.8 | T-GOV-01 | — |
 | 23 | Admin implicitly holds all roles | HK-GOV-002 | MUST (mitigate) | N/A | Not specified | **Yes**: `hasRole` returns true for any role if admin | **Yes** (same code) | Admin compromise = total compromise | `AccessControlModule.sol` (v3.0.0 l.34–44; v3.3.0 l.41–51) | Admin = high-threshold multisig + timelock | T-GOV-02 | D-ENG-04 fork to remove? |
 | 24 | Timelock / two-step admin transfer | HK-GOV-003, -004 | SHOULD / MUST | N/A | Not specified | **Not supported** (external) | **Not supported** (external) | Change notice | — | External timelock as admin | T-GOV-03, -04 | — |
 | 25 | Upgradeability | HK-UPG-001..005 | Decision | N/A | Proxy "platform-specific" (§4.1) | Standalone; Upgradeable (transparent / beacon); UUPS (`PROXY_UPGRADE_ROLE`). 13 deployment contracts | Same patterns; 21 deployment contracts. Upgrade from v3.2 needs a reinitializer and document re-registration | Material change (26EC22 ¶21) | `contracts/deployment/`; v3.3.0 `doc/technical/upgradeable.md`, `breaking-changes.md` | **Immutable default** | T-UPG-01..04 | D-ENG-01 |
@@ -526,7 +839,9 @@ The spec column reports **specification** text, not code. The v3.x columns repor
 | 43 | Toolchain | HK-SEC-006 | MUST | N/A | N/A | solc 0.8.30, EVM `prague`, OZ 5.4.0 | solc 0.8.38, EVM `osaka`, OZ 5.7.0 | Chain compatibility | `hardhat.config.js`, `package.json` | Verify target chain | T-SEC-07 | — |
 | 44 | Tests / coverage (claimed) | HK-SEC-003 | — | N/A | N/A | 2,635 tests; README ~99.17%; committed report statements 99.19% | 6,134 tests; doc claims ~99.43%; **committed report shows 99.07% statements** (mismatch, possibly stale) | Coverage ≠ audit | v3.x `doc/test/coverage/index.html` | Own invariant/fuzz suite | T-SEC-01..05 | — |
 
-### 8.1 Material v3.0.0 → v3.3.0 differences (from `v3.3.0:CHANGELOG.md`)
+### 8.7 Material v3.0.0 → v3.3.0 differences (from `v3.3.0:CHANGELOG.md`)
+
+The changes between the audited v3.0.0 and the latest v3.3.0 that matter for this specification. They are the input to the version decision D-ENG-07.
 
 | Area | Change | Impact for this specification |
 |---|---|---|
@@ -540,27 +855,84 @@ The spec column reports **specification** text, not code. The v3.x columns repor
 | Naming | Standard contracts renamed `CMTATStandardStandalone` / `CMTATStandardUpgradeable` (v3.3.0-rc1) | Deployment scripts must use the new names |
 | Documentation defects observed | v3.0.0 README links a non-existent `CMTAT_Halborn_final.pdf`; the real file is `Taurus_CMTAT_Smart_Contract_Security_Assessment_Report_Halborn.pdf`. Coverage claim mismatch in v3.3.0 | Cite file paths, not README claims |
 
-### 8.2 CMTAT role map and proposed holders (P1)
+### 8.8 CMTAT role map and proposed holders (P1)
 
-| Role | Functions (v3.3.0) | Proposed holder (P1) | Notes |
-|---|---|---|---|
-| `DEFAULT_ADMIN_ROLE` | Everything (implicit); `setName` / `setSymbol`, `setRuleEngine`, `deactivateContract`, `forcedTransfer`, `setCCIPAdmin` | Governance multisig (e.g. 3-of-5) behind a timelock | Never used for routine operations |
-| `MINTER_ROLE` | `mint`, `batchMint`, `batchTransfer` | Issuance multisig or service key with four-eyes | |
-| `BURNER_ROLE` | `burn`, `batchBurn` | Redemption multisig or service key | `burnAndMint` needs both minter and burner |
-| `BURNER_FROM_ROLE`, `BURNER_SELF_ROLE` | `burnFrom`, `burn(uint256)` | **Not granted** | Absent in the Allowlist variant |
-| `CROSS_CHAIN_ROLE` | `crosschainMint` / `crosschainBurn` | **Not granted** | Absent in the Allowlist variant |
-| `PAUSER_ROLE` | `pause` / `unpause` | Emergency multisig (low threshold) | Unpause by governance procedure |
-| `ENFORCER_ROLE` | `setAddressFrozen` | Compliance multisig | |
-| `ERC20ENFORCER_ROLE` | Partial freeze | Compliance multisig | |
-| `ALLOWLIST_ROLE` | Allowlist management, `enableAllowlist` | Eligibility service key (entries) plus a separate procedure for `enableAllowlist` | `enableAllowlist(false)` is alerted |
-| `DOCUMENT_ROLE`, `EXTRA_INFORMATION_ROLE` | Documents, terms, tokenId, information | Product operations | |
-| `SNAPSHOOTER_ROLE`, `DEBT_ROLE`, `DEBT_ENGINE_ROLE`, `DOCUMENT_ENGINE_ROLE`, `PROXY_UPGRADE_ROLE` | Variant-specific | Not applicable in P1 | |
+Every role in the recommended EVM configuration, the functions it unlocks, and who should hold it in profile HK-P1. The configuration has two contracts: the token (CMTAT v3.3.0 `CMTATStandardStandalone`) and its whitelist rule (Rules v0.7.0 `RuleWhitelist`). Each has its own access control. The reasoning behind each proposed holder follows the table.
+
+| Contract | Role | Functions (v3.3.0 / Rules v0.7.0) | Proposed holder (P1) | Notes |
+|---|---|---|---|---|
+| Token | `DEFAULT_ADMIN_ROLE` | Everything (implicit); `setName` / `setSymbol`, `setRuleEngine`, `deactivateContract`, `forcedTransfer`, `setCCIPAdmin` | Governance multisig (e.g. 3-of-5) behind a timelock | Never used for routine operations; the only key that can detach the whitelist rule |
+| Token | `MINTER_ROLE` | `mint`, `batchMint`, `batchTransfer` | Issuance multisig or service key with four-eyes | |
+| Token | `BURNER_ROLE` | `burn`, `batchBurn` | Redemption multisig or service key, **separate from the minter key** | `burnAndMint` needs both minter and burner |
+| Token | `MINTER_ROLE` + `BURNER_ROLE` (combined) | `burnAndMint` | Recovery multisig (governance-level threshold) | The only holder with both roles; used under RB-05 only |
+| Token | `BURNER_FROM_ROLE`, `BURNER_SELF_ROLE` | `burnFrom`, `burn(uint256)` | **Not granted** | Present in the Standard variant |
+| Token | `CROSS_CHAIN_ROLE` | `crosschainMint` / `crosschainBurn` | **Not granted**; CCIP admin never set | Present in the Standard variant |
+| Token | `PAUSER_ROLE` | `pause` / `unpause` | Emergency multisig (low threshold) | Unpause by governance procedure |
+| Token | `ENFORCER_ROLE` | `setAddressFrozen` | Compliance multisig | |
+| Token | `ERC20ENFORCER_ROLE` | Partial freeze | Compliance multisig | |
+| Token | `DOCUMENT_ROLE`, `EXTRA_INFORMATION_ROLE` | Documents, terms, tokenId, information | Product operations | |
+| Token | `SNAPSHOOTER_ROLE`, `DEBT_ROLE`, `DEBT_ENGINE_ROLE`, `DOCUMENT_ENGINE_ROLE`, `PROXY_UPGRADE_ROLE` | Variant-specific | Not applicable in P1 | Their functions are absent from the Standard standalone variant |
+| Rule | `DEFAULT_ADMIN_ROLE` (rule) | Every rule role (implicit); `setAllowMint`, `setAllowBurn`, `setCheckSpender`, role grants | Governance multisig behind a timelock | Same signers as the token admin, separate grant |
+| Rule | `ADDRESS_LIST_ADD_ROLE` | `addAddress`, `addAddresses` | Eligibility service key; venue and custodian entries only after off-chain dual approval | Onboarding |
+| Rule | `ADDRESS_LIST_REMOVE_ROLE` | `removeAddress`, `removeAddresses` | Eligibility service key **and** compliance multisig | Offboarding; see the burn caveat below |
+
+#### Reasoning for the proposed holders
+
+Four principles decide who holds each role:
+
+1. **Threshold follows impact.** The more value an action can move or destroy, the more signers it needs.
+2. **Speed follows urgency.** Actions that must happen within minutes at any hour (pause, AML freeze, removing a compromised address) cannot wait for a large quorum or a timelock.
+3. **The role follows the business owner of the decision.** Issuance follows dealing, enforcement follows compliance, eligibility follows onboarding. That way each signer group decides only what it is accountable for (segregation of duties).
+4. **Unused roles stay ungranted.** A role that is never granted cannot be misused. This matters more with the Standard variant, which contains cross-chain and self-burn functions that P1 does not use.
+
+The product provider remains responsible even when a tokenisation agent operates the keys (23EC52 ¶13). In the D-06 precedent the agent is Standard Chartered/Libeara.
+
+- **Token `DEFAULT_ADMIN_ROLE`: governance multisig behind a timelock.** `hasRole` returns true for every role when the caller holds the admin role. This key can therefore mint, burn, freeze, force-transfer, deactivate and grant itself or anyone any role. It can also **detach the whitelist rule**: `setRuleEngine(address(0))` makes CMTAT skip all rule checks. It is the only key whose compromise cannot be contained by another role, so it gets the highest threshold:
+  - a 3-of-5 example tolerates two lost keys and two compromised keys;
+  - signers should come from different functions and locations;
+  - the timelock gives monitoring staff time to detect and react before a change takes effect (HK-GOV-003).
+
+  `forcedTransfer` is admin-only, so it goes through the timelock too. That is acceptable: the enforcer can freeze the account immediately, and the forced transfer follows once the delay has passed.
+- **`MINTER_ROLE`: issuance multisig, or a service key with off-chain four-eyes.** Minting follows the dealing cycle, which can be daily for a money market fund. A multisig suits low-volume products. A service key fed by an approved dealing workflow suits high-volume products. In both cases the damage a compromised key can do is bounded by:
+  - reconciliation against the register (HK-OBS-002);
+  - the whitelist, which only lets it mint to listed addresses;
+  - the supply cap, where one exists (HK-ISS-004);
+  - the pause key.
+- **`BURNER_ROLE`: redemption multisig or service key, separate from the minter.** `burn` can destroy any holder's balance without the holder's consent. A key that holds both `MINTER_ROLE` and `BURNER_ROLE` can therefore move value from one holder to another: it can burn from A and mint to B, with or without `burnAndMint`. That is the effect of a forced transfer, but without the admin's controls. Keeping minter and burner on different keys stops any single operational key from doing it.
+- **Recovery multisig: both `MINTER_ROLE` and `BURNER_ROLE`, for `burnAndMint` only.** Burn-and-re-issue (HK-RED-003, HK-CUS-001) needs both roles on the same caller. A dedicated recovery multisig is the only place where they are combined. It is used only under runbook RB-05 and holds the same threshold as governance. Its signers can be the governance signers.
+- **`BURNER_FROM_ROLE`, `BURNER_SELF_ROLE`, `CROSS_CHAIN_ROLE`: not granted, and no CCIP admin.** These functions are in the Standard variant, but the P1 terms give holders no self-cancellation right (HK-RED-002) and cross-chain supply is out of scope (HK-INT-002). Not granting the roles is what keeps the functions unusable, so it is checked at deployment (T-INT-02) and by role reconciliation (HK-GOV-006). The admin implicitly holds these roles too, which is one more reason the admin key is never used for routine work.
+- **`PAUSER_ROLE`: emergency multisig with a low threshold (for example 2-of-n among on-call staff).** A pause must be possible 24/7 within minutes (HK-EMG-004), so it cannot sit behind the timelock or a large quorum. The worst a misused pause can do is stop transfers for a while; it moves no assets and can be reversed. The same role also unlocks `unpause` in CMTAT (`onlyPauseManager` guards both functions). Only a written procedure can therefore require governance approval to unpause (HK-EMG-005). The emergency signers commit to unpausing only on an incident-closure record.
+- **`ENFORCER_ROLE` and `ERC20ENFORCER_ROLE`: compliance multisig.** Compliance owns the decisions behind a freeze: AML alerts, sanctions, court orders and pledges. Giving the role to compliance keeps those decisions away from the people who mint and burn. A small threshold (for example 2-of-3) balances two needs: speed, so funds cannot leave before the freeze lands (T-16), and protection against a single officer freezing an investor wrongly. Like a pause, a freeze moves no assets and can be undone.
+- **`DOCUMENT_ROLE` and `EXTRA_INFORMATION_ROLE`: product operations, with four-eyes review.** Updating documents and terms changes no balances, so a high threshold is not needed. However, the URI and hash are what investors and the SFC rely on to identify the governing documents (HK-DOC-001). A second person therefore checks the hash and the absence of personal data before each update (HK-DOC-003).
+- **Rule `DEFAULT_ADMIN_ROLE`: governance multisig behind a timelock.** In Rules v0.7.0 the rule's admin also holds every rule role implicitly (`AccessControlModuleStandalone.hasRole`). It sets the switches that change who can hold the token:
+  - `allowMint` and `allowBurn`: turning either off stops issuance or redemption;
+  - `checkSpender`: turning it off lets an unlisted spender move tokens.
+
+  These are material changes (HK-TRF-007), so this admin gets the same protection as the token admin. Rules v0.7.0 also ships an `Ownable2Step` flavour of the rule with a single owner. The `AccessControl` flavour is preferred because it keeps adding and removing entries as separate roles.
+- **`ADDRESS_LIST_ADD_ROLE`: eligibility service key.** Entries are added with every onboarding, so the off-chain eligibility service writes them directly. Unlike the Allowlist variant's `ALLOWLIST_ROLE`, this key **cannot switch the whitelist off**. The worst a compromised key can do is list ineligible addresses (T-07), which reconciliation against the KYC system detects (HK-OBS-002). Custodian and venue addresses carry more weight (HK-CUS-004), so the service adds them only after an off-chain dual approval. Alternatively, a multisig holding the same role adds them.
+- **`ADDRESS_LIST_REMOVE_ROLE`: eligibility service key and compliance multisig.** Offboarding is routine for the service. Compliance also needs to remove an address quickly, for example a wallet reported as compromised. Removing an address moves no assets: it blocks transfers to and from that address. One caveat comes from the rule's code: **a burn needs the holder to be listed** (the rule checks `from` on every operation except a mint). An investor must therefore be redeemed and burned **before** being removed. Otherwise only the admin's `forcedTransfer`, which bypasses the rule, can burn the remaining tokens.
+- **Variant-specific roles: not applicable in P1.** These are the snapshot, debt, debt-engine, document-engine and proxy-upgrade roles. The Standard standalone variant does not have the corresponding functions. If a later profile adds them, each role gets a holder chosen by the same four principles. `PROXY_UPGRADE_ROLE` in particular must be treated like the admin (HK-UPG-003).
+
+### Main Hong Kong references for §8
+
+The Hong Kong rationale column of the matrices relies mainly on:
+
+- [SFC circular 26EC22 (revised 20 Apr 2026), tokenisation of SFC-authorised investment products](https://apps.sfc.hk/edistributionWeb/gateway/EN/circular/doc?refNo=26EC22): ¶11 operational compatibility, ¶13 permissioned token, ¶21 material changes, fn 3 burn and re-issue.
+- [SFC circular 23EC52 (2 Nov 2023), tokenised securities-related activities](https://apps.sfc.hk/edistributionWeb/gateway/EN/circular/doc?refNo=23EC52): ¶31 whitelisting.
+- [23EC52 Appendix (Parts A and B)](https://apps.sfc.hk/edistributionWeb/api/circular/openAppendix?lang=EN&refNo=23EC52&appendix=0): Part A (b)(i) audit, (b)(iv) administrative controls, (f) AML.
+- [SFC circular 25EC57 (3 Nov 2025), expansion of VATP products and services](https://apps.sfc.hk/edistributionWeb/gateway/EN/circular/doc?refNo=25EC57): ¶13 whitelisting.
+- [SFC circular 26EC23 (20 Apr 2026), secondary trading of tokenised SFC-authorised products](https://apps.sfc.hk/edistributionWeb/gateway/EN/circular/doc?refNo=26EC23): ¶22 suspension.
+- [HKMA, Risk management considerations related to the use of DLT (16 Apr 2024)](https://brdr.hkma.gov.hk/eng/doc-ldg/docId/getPdf/20240416-1-EN/20240416-1-EN.pdf): item 6, preference for widely accepted standards.
 
 ---
 
 ## 9. Proposed architecture
 
+This section turns the requirements into a system design. It covers which components exist, what goes on-chain and what stays off-chain, how the two are reconciled, how a fund dealing cycle maps to token operations, and which preset configurations are offered.
+
 ### 9.1 Layering
+
+The diagram shows the components and the flows between them. The off-chain side is authoritative: it drives the on-chain token through role-gated calls, and the token reports back through events.
 
 ```mermaid
 flowchart TB
@@ -573,21 +945,24 @@ flowchart TB
     CASH["Cash leg<br/>CMU / RTGS / licensed stablecoin /<br/>tokenised deposit"]
   end
   subgraph ON["On-chain"]
-    TOKEN["Base token (CMTAT allowlist variant)<br/>ERC-20 + mint/burn + freeze/partial freeze<br/>+ forced transfer + pause/deactivate<br/>+ allowlist + documents/terms"]
-    RULES["Optional: RuleEngine + rules (P2)"]
+    TOKEN["Base token (EVM: CMTAT Standard)<br/>ERC-20 + mint/burn + freeze/partial freeze<br/>+ forced transfer + pause/deactivate<br/>+ documents/terms"]
+    RULES["Transfer rule<br/>P1: RuleWhitelist (direct)<br/>P2: RuleEngine + rules"]
     MODS["Optional modules (profile-specific):<br/>snapshot, debt data, DvP escrow"]
   end
-  ELIG -- "allowlist true/false" --> TOKEN
+  ELIG -- "add / remove address" --> RULES
   OPS -- "role-gated calls" --> TOKEN
   DOCS -- "URI + hash" --> TOKEN
   TOKEN -. "transferred() hook" .-> RULES
   TOKEN -. "operateOnTransfer()" .-> MODS
   TOKEN -- "events" --> IDX
+  RULES -- "events" --> IDX
   REG <-- "reconcile daily / cut-off" --> IDX
   CASH -- "settlement confirmation" --> OPS
 ```
 
 ### 9.2 What belongs on-chain and what stays off-chain
+
+For each kind of data or decision, where it lives and why. The rule of thumb is to put on-chain only what the ledger needs to enforce transfers and prove what happened.
 
 | Concern | On-chain | Off-chain | Rationale |
 |---|---|---|---|
@@ -604,11 +979,15 @@ flowchart TB
 
 ### 9.3 Reconciliation and observability
 
-- The indexer consumes all events listed in HK-OBS-001 from a finalised block depth (HK-OPS-006). It rebuilds balances, frozen amounts, allowlist state and role holders.
+How the indexer keeps the on-chain token and the off-chain register in agreement, and what happens when they differ.
+
+- The indexer consumes all events listed in HK-OBS-001 from a finalised block depth (HK-OPS-006). It rebuilds balances, frozen amounts, whitelist state, rule configuration and role holders on the token and the rule.
 - Daily and at each dealing cut-off it compares: `totalSupply` vs units outstanding in the register; per-address balances vs register positions (or distributor/nominee aggregates); role holders vs the approved role inventory.
 - Any break opens an incident ticket. Material breaks can trigger a pause (RB-03).
 
 ### 9.4 Fund subscription / redemption state machine (P-FUND reference)
+
+A reference sequence for a fund: the order in which cash, register and token change during subscription and redemption. It shows why minting comes only after cash is confirmed and the register is updated.
 
 ```mermaid
 stateDiagram-v2
@@ -630,52 +1009,116 @@ The legal documents decide which state extinguishes holder rights (HK-RED-001).
 
 ### 9.5 Profiles (configurations of the same base)
 
+Profiles are named configurations of the same base token. A product starts from HK-P1 and moves to another profile only when one of its requirements cannot be met otherwise.
+
 | Profile | Base | Additions | Typical use |
 |---|---|---|---|
-| **HK-P1** | CMTAT v3.3.0 `CMTATStandaloneAllowlist` | None | AUTH fund classes (primary only), TS with binary eligibility |
-| **HK-P2** | CMTAT v3.3.0 `CMTATStandardStandalone` + RuleEngine + rules | Per-class rules (venue-only transfers, caps, holder limits, windows) | AUTH with secondary trading (HK-TRF-005), WHS, RCV |
+| **HK-P1** | CMTAT v3.3.0 `CMTATStandardStandalone` + Rules v0.7.0 `RuleWhitelist` set directly as rule engine | None | AUTH fund classes (primary only), TS with yes/no eligibility |
+| **HK-P2** | Same token, with RuleEngine v3.0.0-rc7 in place of the single rule, holding `RuleWhitelist` plus further rules | Per-class rules (venue-only transfers, caps, holder limits, windows) | AUTH with secondary trading (HK-TRF-005), WHS, RCV |
 | **HK-P3-DEBT** | `CMTATStandaloneDebt` (on-chain debt data + snapshots) | SnapshotEngine if on-chain record dates are required | Bonds and notes |
 | **HK-P3-EQ** | `CMTATStandaloneSnapshot` | SnapshotEngine | Shares with on-chain record dates |
 | **HK-P3-PHYS** | P1 | Supply-cap rule tied to attested inventory (P2 mechanism) | Gold / physical |
+
+**Who holds the extra keys in other profiles.** HK-P2 replaces the single rule with a RuleEngine that has its own access control (for example `RULES_MANAGEMENT_ROLE`), and holds rules that each have their own roles (for example address-list add/remove roles, supply-cap settings). Changing the rule set changes who can hold the token, so engine and rule administration go to the governance multisig with the timelock (HK-TRF-007). Day-to-day list entries go to the eligibility service, as for `RuleWhitelist` in §8.8. HK-P3 variants add debt and snapshot roles. These are low-impact data roles, held by product operations with four-eyes review.
+
+### Main Hong Kong references for §9
+
+Hong Kong sources behind the on-chain / off-chain split and the reconciliation design.
+
+- [SFC circular 26EC22 (revised 20 Apr 2026), tokenisation of SFC-authorised investment products](https://apps.sfc.hk/edistributionWeb/gateway/EN/circular/doc?refNo=26EC22): ¶10–11 ownership records kept by the product provider.
+- [23EC52 Appendix (Parts A and B)](https://apps.sfc.hk/edistributionWeb/api/circular/openAppendix?lang=EN&refNo=23EC52&appendix=0): Part A (c)(iii) reconciliation, (e) data privacy.
+- [SFC circular 26EC23 (20 Apr 2026), secondary trading of tokenised SFC-authorised products](https://apps.sfc.hk/edistributionWeb/gateway/EN/circular/doc?refNo=26EC23): ¶20 iNAV publication.
+- [ChinaAMC Digital OFC prospectus (26 Oct 2026), Schedule 6](https://www.chinaamc.com.hk/jeecg-boot/sys/common/static/temp/E-Prospectus-ChinaAMCDigitalOFC-EN_1792964983455.pdf): precedent: the off-chain register prevails; distributor nominee holdings.
 
 ---
 
 ## 10. Feature profile table
 
-| Feature | Core | Recommended | Optional | Asset-specific | Excluded (initial release) |
-|---|---|---|---|---|---|
-| ERC-20 interface, fixed decimals | ✔ | | | | |
-| Role-gated mint / burn | ✔ | | | | |
-| Permissioned transfers (allowlist or RuleEngine) | ✔ | | | | |
-| Pre-transfer check views | ✔ | | | | |
-| Address freeze | ✔ | | | | |
-| Pause / unpause | ✔ | | | | |
-| Deactivation | ✔ | | | | |
-| Document / terms reference (URI + hash) | ✔ | | | | |
-| Events for all privileged actions | ✔ | | | | |
-| Partial freeze | | ✔ | | | |
-| Burn-and-re-issue (recovery / migration) | | ✔ | | | |
-| External timelock + multisig governance | | ✔ | | | |
-| Immutable deployment | | ✔ | | | |
-| Forced transfer | | | ✔ (legal basis) | | |
-| Supply cap | | | | ✔ (P-DEBT, P-EQ, P-PHYS) | |
-| RuleEngine with custom rules | | | ✔ (P2) | | |
-| Snapshots | | | | ✔ (P-DEBT, P-EQ, P-RCV) | |
-| Debt data / credit events | | | | ✔ (P-DEBT) | |
-| Holder enumeration | | | ✔ | | |
-| Upgradeable proxy | | | ✔ (with HK-UPG-003) | | |
-| On-chain distributions | | | | | ✔ |
-| DvP escrow | | | | | ✔ (separate project) |
-| On-chain NAV | | | | | ✔ |
-| Cross-chain (ERC-7802, CCIP) | | | | | ✔ |
-| ERC-2771 meta-tx | | | | | ✔ |
-| ERC-2612 permit, ERC-1363 | | | | | ✔ |
-| Holder self-burn / `burnFrom` | | | | | ✔ |
-| On-chain identity (ONCHAINID) | | | | | ✔ |
+A one-page view of every feature, sorted into five columns: part of every deployment (*Core*), on by default (*Recommended*), enabled on a documented need (*Optional*), tied to an asset type (*Asset-specific*), or left out of the first release (*Excluded*). The last three columns show where each feature is found in CMTAT v3.3.0 on EVM: in the recommended P1 configuration, in the Allowlist variant (the alternative), and in any other deployment variant.
+
+### 10.1 Recommended CMTAT version and variant (EVM)
+
+| Profile | Recommended version | Deployment contracts | When to use it |
+|---|---|---|---|
+| **HK-P1 (default)** | CMTAT **v3.3.0** + Rules **v0.7.0**, conditional on an independent audit of the exact commits and configuration (HK-SEC-001). Fallback for the token: **v3.0.0** Standard (Halborn-audited). Rules v0.7.0 is tested against v3.0.0 but not audited. | `CMTATStandardStandalone` + `RuleWhitelist` (`AccessControl` flavour), the rule set directly with `setRuleEngine` | Yes/no eligibility is enough: every holder is either listed or not. Covers most fund classes without secondary trading and most tokenised securities. |
+| **HK-P2** | CMTAT **v3.3.0** + RuleEngine **v3.0.0-rc7** + Rules **v0.7.0**, conditional on an audit of all three | Same token; a `RuleEngine` holding `RuleWhitelist` and further rules (e.g. `RuleMaxTotalSupply`, `RuleIssuanceCap`, `RuleConditionalTransferLight`, `RuleMaxBalance`) | More than a yes/no list is needed: transfers only to or from venue addresses (HK-TRF-005), a supply cap, holder limits, per-transfer approval. |
+| **HK-P3** | CMTAT **v3.3.0** | `CMTATStandaloneDebt`, `CMTATStandaloneSnapshot` (§9.5) | On-chain debt data or on-chain record dates are required. |
+
+**Why CMTAT Standard with `RuleWhitelist`:**
+
+- **Separation of whitelist powers.** Adding and removing entries are two roles (`ADDRESS_LIST_ADD_ROLE`, `ADDRESS_LIST_REMOVE_ROLE`). Only the token's governance admin can detach the rule. The Allowlist variant puts the entries and the on/off switch under one role (`ALLOWLIST_ROLE`).
+- **Spender and mint/burn semantics are explicit.** `checkSpender` covers `transferFrom` spenders (HK-TRF-006). Mint requires a listed recipient and burn a listed holder. `allowMint` and `allowBurn` can close issuance or redemption independently.
+- **The same token grows into P2 without redeployment.** Replacing the single rule by a RuleEngine holding the whitelist plus a supply cap or a venue rule is one governed `setRuleEngine` call. That is still a material change to consult on (HK-UPG-005), but it avoids a migration.
+- **Integrators get the ERC-1404 views** (`detectTransferRestriction`, `messageForTransferRestriction`), with a reason code for each rejection (codes 21–25 for the whitelist).
+- **It matches the precedent.** The ChinaAMC tokens (D-06) use a RuleEngine with whitelisting.
+
+**What it costs, and how P1 handles it:**
+
+- **Two contracts to audit and govern instead of one.** Rules v0.7.0 is unaudited (its README says so). An AI-tool review (Nethermind AuditAgent) is not an audit.
+- **Every transfer calls an external contract.** A bug or revert in the rule blocks transfers (T-08, T-10). v3.3.0 adds a reentrancy guard on this path in the Standard variant.
+- **The Standard variant contains functions P1 does not use:** ERC-7802 cross-chain mint/burn, the CCIP admin, holder `burnFrom` / `burn`, and the ERC-2771 forwarder. They stay unusable by configuration, which is checked at deployment and by role reconciliation:
+  - `CROSS_CHAIN_ROLE`, `BURNER_FROM_ROLE` and `BURNER_SELF_ROLE` are never granted;
+  - no CCIP admin is set;
+  - the forwarder is set to `address(0)`.
+- **Detaching the rule makes the token permissionless.** The protection is the governance admin and its timelock, plus an alert on the `RuleEngine` event (HK-TRF-009).
+
+**The Allowlist variant (`CMTATStandaloneAllowlist`) remains a valid alternative.** It has a smaller code surface: no external rule and no cross-chain code. It suits an issuer that prefers a single contract and accepts that one role controls both the entries and the on/off switch.
+
+### 10.2 Feature table
+
+Legend for the three CMTAT columns:
+
+- **✔**: present and used.
+- **✘**: absent.
+- **Present, disabled**: the code is there, but P1 keeps it unusable by configuration (role not granted, address set to zero).
+- **External**: provided outside the token contract.
+
+| Feature | Core | Recommended | Optional | Asset-specific | Excluded (initial release) | P1: v3.3.0 `CMTATStandardStandalone` + `RuleWhitelist` (recommended) | Alternative: v3.3.0 `CMTATStandaloneAllowlist` | Other v3.3.0 variant |
+|---|---|---|---|---|---|---|---|---|
+| ERC-20 interface, fixed decimals | ✔ | | | | | ✔ | ✔ | All |
+| Role-gated mint / burn | ✔ | | | | | ✔ | ✔ | All |
+| Permissioned transfers (whitelist) | ✔ | | | | | ✔ `RuleWhitelist` (external rule; separate add/remove roles) | ✔ built-in allowlist (one role) | Rule or RuleEngine in all variants except Allowlist and Light |
+| Pre-transfer check views | ✔ | | | | | ✔ `canTransfer`, ERC-7943, ERC-1404 views with rule codes | ✔ `canTransfer`, ERC-7943 | All |
+| Address freeze | ✔ | | | | | ✔ | ✔ | All |
+| Pause / unpause | ✔ | | | | | ✔ | ✔ | All |
+| Deactivation | ✔ | | | | | ✔ | ✔ | All |
+| Document / terms reference (URI + hash) | ✔ | | | | | ✔ native ERC-1643 + `terms` | ✔ native ERC-1643 + `terms` | All except Light |
+| Events for all privileged actions | ✔ | | | | | ✔ (token and rule) | ✔ | All |
+| Partial freeze | | ✔ | | | | ✔ | ✔ | All except Light |
+| Burn-and-re-issue (recovery / migration) | | ✔ | | | | ✔ `burnAndMint` | ✔ `burnAndMint` | All |
+| External timelock + multisig governance | | ✔ | | | | External | External | External |
+| Immutable deployment | | ✔ | | | | ✔ (Standalone) | ✔ (Standalone) | Every variant except UUPS has a Standalone form |
+| Forced transfer | | | ✔ (legal basis) | | | ✔ | ✔ | All except Light (Light has `forcedBurn`) |
+| Supply cap | | | | ✔ (P-DEBT, P-EQ, P-PHYS) | | ✘ in P1; `RuleMaxTotalSupply` / `RuleIssuanceCap` behind a RuleEngine (P2) | ✘ | Any variant with a RuleEngine |
+| RuleEngine with several rules | | | ✔ (P2) | | | Same token, rule replaced by a RuleEngine | ✘ | All except Allowlist and Light |
+| Snapshots | | | | ✔ (P-DEBT, P-EQ, P-RCV) | | ✘ | ✘ | Snapshot, Debt, DebtEngine |
+| Debt data / credit events | | | | ✔ (P-DEBT) | | ✘ | ✘ | Debt, DebtEngine |
+| Holder enumeration | | | ✔ | | | ✘ | ✘ | HolderList |
+| Upgradeable proxy | | | ✔ (with HK-UPG-003) | | | `CMTATStandardUpgradeable`, `CMTATUpgradeableUUPS` | `CMTATUpgradeableAllowlist` | Every variant has an Upgradeable form |
+| On-chain distributions | | | | | ✔ | ✘ | ✘ | None (IncomeVault is separate and unaudited) |
+| DvP escrow | | | | | ✔ (separate project) | ✘ | ✘ | None |
+| On-chain NAV | | | | | ✔ | ✘ | ✘ | None |
+| Cross-chain (ERC-7802, CCIP) | | | | | ✔ | Present, disabled (no `CROSS_CHAIN_ROLE`, no CCIP admin) | ✘ | All except Allowlist, Light and Debt |
+| ERC-2771 meta-tx | | | | | ✔ | Present, disabled (forwarder `address(0)` on token and rule) | Present, disabled (forwarder `address(0)`) | UUPS, Snapshot, HolderList, ERC-1363, ERC-7551 (absent from Light, Debt, DebtEngine, Permit) |
+| ERC-2612 permit, ERC-1363 | | | | | ✔ | ✘ | ✘ | Permit, ERC-1363 |
+| Holder self-burn / `burnFrom` | | | | | ✔ | Present, disabled (no `BURNER_FROM_ROLE`, `BURNER_SELF_ROLE`) | ✘ | All except Allowlist, Light and Debt |
+| On-chain identity (ONCHAINID) | | | | | ✔ | ✘ | ✘ | None (ERC-3643 interfaces are partial, without identity) |
+
+The variant columns come from the inheritance of the v3.3.0 deployment contracts (`contracts/deployment/`, `contracts/modules/`) and from the Rules v0.7.0 sources. Re-check them against the exact commits that are audited.
+
+### Main Hong Kong references for §10
+
+Hong Kong sources that decide what is core and what is excluded.
+
+- [SFC circular 26EC22 (revised 20 Apr 2026), tokenisation of SFC-authorised investment products](https://apps.sfc.hk/edistributionWeb/gateway/EN/circular/doc?refNo=26EC22): ¶13 permissioned token, fn 3 burn and re-issue.
+- [23EC52 Appendix (Parts A and B)](https://apps.sfc.hk/edistributionWeb/api/circular/openAppendix?lang=EN&refNo=23EC52&appendix=0): Part A (b)(iv) mint, burn, transfer restrictions and reversals.
+- [HKMA, Sale and distribution of tokenised products (20 Feb 2024)](https://brdr.hkma.gov.hk/eng/doc-ldg/docId/getPdf/20240220-10-EN/20240220-10-EN.pdf): the same administrative controls for bank-distributed products.
 
 ---
 
 ## 11. Threat model and risk register
+
+Threats to the token and its operating model. Each has a qualitative rating, the controls that address it, the requirements that implement those controls, and the risk that remains.
 
 L = likelihood and I = impact, each rated H/M/L. Ratings are a qualitative engineering judgement.
 
@@ -686,17 +1129,17 @@ L = likelihood and I = impact, each rated H/M/L. Ratings are a qualitative engin
 | T-03 | Malicious or erroneous insider forced transfer | L | H | Admin-only, legal-basis procedure, event audit, disclosure | HK-ENF-003, -004, -005 | Forced transfer bypasses pause and validation |
 | T-04 | Upgrade or admin abuse introducing malicious logic | L | H | Immutable default; timelock, separate ProxyAdmin, re-audit | HK-UPG-002, -003, -005 | N/A for P1 |
 | T-05 | Transfer-restriction bypass via a secondary path (batchTransfer, ERC-1363, permit, cross-chain, meta-tx) | M | H | Variant minimisation, invariant tests, audit | HK-TRF-008, HK-INT-002..004 | Verify `batchTransfer` validation |
-| T-06 | Allowlist disabled or mis-administered | M | H | `ALLOWLIST_ROLE` separation, alert on `AllowlistEnableStatus`, dual control | HK-TRF-009, HK-CUS-004 | |
+| T-06 | Whitelist rule detached or replaced (`setRuleEngine`), rule settings changed (`allowMint`, `allowBurn`, `checkSpender`), or whitelist mis-administered | M | H | Rule detachment only by the timelocked governance admin; alert on `RuleEngine` and rule configuration events; separate add and remove roles; dual control on venue and custodian entries | HK-TRF-007, -009, HK-CUS-004 | Detaching the rule makes the token permissionless |
 | T-07 | Compromised eligibility service whitelists ineligible addresses | M | H | Service hardening, rate limits, reconciliation to the KYC system, monitoring | HK-TRF-002, HK-OBS-002 | Off-chain dependency |
-| T-08 | RuleEngine bug or malicious engine (P2) | M | H | Audited engine, admin-only change, timelock, reentrancy review | HK-TRF-007, HK-SEC-005 | RuleEngine v3.0.0-rc7 unaudited |
+| T-08 | Bug in, or malicious, rule or RuleEngine | M | H | Audited rule (and engine in P2), admin-only change, timelock, reentrancy review | HK-TRF-007, HK-SEC-005 | Rules v0.7.0 and RuleEngine v3.0.0-rc7 unaudited |
 | T-09 | Reentrancy via external hooks (rule engine, snapshot engine, ERC-1363 receiver) | L | M | Avoid hooks in P1; guards; review | HK-SEC-005 | v3.3.0 guard only in some variants |
-| T-10 | DoS: unbounded loops (`holders()`, large batches), engine reverts blocking all transfers | M | M | Bounded batches, `holdersInRange`, engine-failure runbook | HK-ISS-006, HK-LCA-004 | |
+| T-10 | DoS: unbounded loops (`holders()`, large batches); a rule or engine that reverts and blocks all transfers | M | M | Bounded batches, `holdersInRange`, rule-failure runbook (pause, then replace the rule through governance) | HK-ISS-006, HK-LCA-004 | |
 | T-11 | Holder key loss or theft | H | M | Freeze + recovery (forced transfer / burn-and-re-issue) | HK-CUS-001, -002 | Recovery needs legal basis |
 | T-12 | Social engineering of the recovery process | M | H | Identity re-verification, multi-party approval, cooling-off | HK-CUS-002 | |
 | T-13 | Personal data leaked on-chain via `data` / `information` fields | M | H | Opaque references only; operator-tool validation | HK-PRV-001..003 | Irreversible once published |
 | T-14 | Register and ledger divergence | M | H | Golden-source rule, daily reconciliation, incident process | HK-ISS-007, HK-OBS-002 | |
 | T-15 | Chain fork, reorganisation or outage; finality ambiguity | L | H | Confirmation depth, canonical-chain policy, migration plan | HK-OPS-002, -006, HK-STL-001 | |
-| T-16 | Front-running / MEV on allowlist changes or pause (e.g. moving tokens before a freeze lands) | L | M | Private transaction submission for enforcement; atomic freeze-then-act; pause first | HK-ENF-004 | Limited relevance when all holders are permissioned |
+| T-16 | Front-running / MEV on whitelist changes or pause (e.g. moving tokens before a freeze lands) | L | M | Private transaction submission for enforcement; atomic freeze-then-act; pause first | HK-ENF-004 | Limited relevance when all holders are permissioned |
 | T-17 | Approve/allowance race (EIP-20 known issue) | L | L | UI sets allowance to 0 first; P1 discourages allowances | HK-TOK-001 | |
 | T-18 | Precision / rounding errors in unit conversion (NAV, coupons) | M | M | Off-chain calculation with documented rounding; fixed decimals | HK-TOK-003, -006 | |
 | T-19 | Accidental transfer to a wrong but eligible address | M | L | Pre-transfer checks; recovery via forced transfer with legal basis | HK-TRF-003, HK-ENF-003 | |
@@ -705,11 +1148,24 @@ L = likelihood and I = impact, each rated H/M/L. Ratings are a qualitative engin
 | T-22 | Using unaudited code under an "audited" claim | M | H | Audit of exact commit; disclosure | HK-SEC-001, -002 | v3.3.0 currently unaudited |
 | T-23 | Cash-token failure (stablecoin depeg, pause, blacklist) in settlement | L | H | Licensed cash tokens; per-token adapter; fallback rails | HK-STL-003 | Out of P1 scope |
 
+### Main Hong Kong references for §11
+
+Hong Kong sources that name the threats addressed here.
+
+- [23EC52 Appendix (Parts A and B)](https://apps.sfc.hk/edistributionWeb/api/circular/openAppendix?lang=EN&refNo=23EC52&appendix=0): Part A (b)(ii) network risks such as 51% attacks and finality, (b)(iv) note on administrative key loss, (d) migration, (e) privacy.
+- [SFC circular 26EC22 (revised 20 Apr 2026), tokenisation of SFC-authorised investment products](https://apps.sfc.hk/edistributionWeb/gateway/EN/circular/doc?refNo=26EC22): ¶12 cybersecurity and BCP, fn 3 theft remediation.
+- [HKMA custody guidance Annex (27 May 2026)](https://brdr.hkma.gov.hk/eng/doc-ldg/docId/getPdf/20260527-7-EN/20260527-7-EN.pdf): ¶9–11 recovery, whitelist and key controls.
+- [HKMA, Risk management considerations related to the use of DLT (16 Apr 2024)](https://brdr.hkma.gov.hk/eng/doc-ldg/docId/getPdf/20240416-1-EN/20240416-1-EN.pdf): smart-contract and key-management risks.
+
 ---
 
 ## 12. Test and assurance plan
 
+How each requirement is proven: automated tests, rehearsals and tabletop exercises in §12.1, and independent assurance work in §12.2.
+
 ### 12.1 Test suites and requirement traceability
+
+Each test ID is referenced from the *Acceptance / test* column in §7. The paragraph after the table names the requirements that are checked by document or process review instead of by a test.
 
 | Test ID | Description | Type | Requirements |
 |---|---|---|---|
@@ -719,18 +1175,18 @@ L = likelihood and I = impact, each rated H/M/L. Ratings are a qualitative engin
 | T-TOK-03 | Decimals immutable and equal to configuration | Unit | HK-TOK-003 |
 | T-TOK-05 | Name / symbol / tokenId management, admin-only, evented | Unit | HK-TOK-005 |
 | T-ISS-01 | Mint by non-minter reverts; admin implicit role documented | Unit | HK-ISS-001, HK-GOV-002 |
-| T-ISS-02 | Mint to a non-allowlisted, frozen or zero address reverts; mint after deactivation reverts | Unit | HK-ISS-002 |
+| T-ISS-02 | Mint to a non-whitelisted, frozen or zero address reverts; mint while `allowMint` is false reverts; mint after deactivation reverts | Unit | HK-ISS-002 |
 | T-ISS-03 | Maker-checker workflow evidence | Process | HK-ISS-003 |
 | T-ISS-04 | Mint exceeding the cap reverts (if a cap is implemented) | Unit | HK-ISS-004 |
 | T-ISS-05 | Batch length mismatch, empty batch, max-size batch | Unit / gas | HK-ISS-006 |
 | T-RED-01 | Holder burn paths unavailable or revert | Unit | HK-RED-002 |
 | T-RED-02 | `burnAndMint` requires both roles; atomicity | Unit | HK-RED-003 |
 | T-RED-03 | Maturity sequence: burn all → flag redeemed → pause → deactivate | Integration | HK-RED-005, HK-EMG-003 |
-| T-TRF-01 | Transfer / transferFrom to and from non-allowlisted addresses revert | Unit | HK-TRF-001 |
+| T-TRF-01 | Transfer / transferFrom to and from non-whitelisted addresses revert; detaching the rule is admin-only | Unit | HK-TRF-001 |
 | T-TRF-02 | Differential fuzz: `canTransferFrom` result == actual transfer outcome | Fuzz | HK-TRF-003 |
 | T-TRF-03 | Class separation (separate deployments / rules) | Integration | HK-TRF-004 |
 | T-TRF-04 | Venue / omnibus transfers allowed; P2P blocked (P2) | Integration | HK-TRF-005, HK-CUS-003 |
-| T-TRF-05 | Frozen or non-eligible spender cannot `transferFrom` | Unit | HK-TRF-006 |
+| T-TRF-05 | Frozen or non-whitelisted spender cannot `transferFrom` (`checkSpender` = true) | Unit | HK-TRF-006 |
 | T-ENF-01 | Freeze / unfreeze, events, blocked transfers | Unit | HK-ENF-001 |
 | T-ENF-02 | Invariant `frozen ≤ balance` under random operations | Invariant | HK-ENF-002 |
 | T-ENF-03 | Forced transfer: role, events, destination policy, works while paused (documented) | Unit | HK-ENF-003 |
@@ -754,11 +1210,11 @@ L = likelihood and I = impact, each rated H/M/L. Ratings are a qualitative engin
 | T-PRV-01 | Scan all calldata and events in test fixtures and operator tools for personal-data patterns | Static | HK-PRV-001, HK-TRF-002 |
 | T-PRV-02 | Operator tools reject non-opaque `data` | Unit | HK-PRV-002 |
 | T-INT-01 | ERC-165 `supportsInterface` for advertised IDs | Unit | HK-INT-001 |
-| T-INT-02 | Cross-chain functions absent or revert; no CCIP admin | Unit | HK-INT-002 |
+| T-INT-02 | Cross-chain and self-burn functions revert: `CROSS_CHAIN_ROLE`, `BURNER_FROM_ROLE`, `BURNER_SELF_ROLE` held by no one; no CCIP admin | Unit | HK-INT-002, HK-RED-002 |
 | T-INT-03 | Forwarder configuration; meta-tx disabled | Unit | HK-INT-003 |
 | T-OBS-01 | Every privileged function emits its event | Unit | HK-OBS-001, HK-ISS-005 |
 | T-OBS-02 | Indexer reconstructs the enforcement log | Integration | HK-ENF-005 |
-| T-OBS-03 | Alerts on allowlist-mode change, role grants, privileged transactions | Integration | HK-OBS-003, HK-TRF-009, HK-CUS-004 |
+| T-OBS-03 | Alerts on rule-engine change, rule configuration change, role grants, privileged transactions | Integration | HK-OBS-003, HK-TRF-009, HK-CUS-004 |
 | T-OBS-04 | Role-inventory reconciliation report | Integration | HK-GOV-006 |
 | T-SEC-01..05 | Invariants of HK-SEC-003 (supply conservation, freeze, pause, eligibility, supply-change paths) | Invariant / fuzz | HK-SEC-003, HK-TRF-008 |
 | T-SEC-06 | Reentrancy tests with malicious engine / receiver mocks | Unit | HK-SEC-005 |
@@ -773,6 +1229,8 @@ Requirements verified by document or process review rather than tests: HK-TOK-00
 
 ### 12.2 Assurance activities
 
+Assurance activities are carried out or attested by people outside the development team. They produce the evidence that regulators, auditors and the SFC may ask for.
+
 | ID | Activity | Evidence | Requirements |
 |---|---|---|---|
 | A-01 | Independent smart-contract audit of the exact commit and configuration (token + any engine / rules) | Final report, remediation verification | HK-SEC-001 |
@@ -783,9 +1241,20 @@ Requirements verified by document or process review rather than tests: HK-TOK-00
 | A-06 | BCP / DR test, including chain migration | Test report | HK-OPS-001, -002 |
 | A-07 | Third-party verification of the tokenisation arrangement (on SFC request) | Report | 26EC22 ¶15 |
 
+### Main Hong Kong references for §12
+
+Hong Kong sources that set the assurance expectations.
+
+- [23EC52 Appendix (Parts A and B)](https://apps.sfc.hk/edistributionWeb/api/circular/openAppendix?lang=EN&refNo=23EC52&appendix=0): Part A (b)(i) audit "with a high level of confidence".
+- [SFC circular 26EC22 (revised 20 Apr 2026), tokenisation of SFC-authorised investment products](https://apps.sfc.hk/edistributionWeb/gateway/EN/circular/doc?refNo=26EC22): ¶14–16 smart-contract integrity, third-party audit and legal opinion on request.
+- [HKMA, Sale and distribution of tokenised products (20 Feb 2024)](https://brdr.hkma.gov.hk/eng/doc-ldg/docId/getPdf/20240220-10-EN/20240220-10-EN.pdf): smart-contract audits before distribution.
+- [HKMA, Risk management considerations related to the use of DLT (16 Apr 2024)](https://brdr.hkma.gov.hk/eng/doc-ldg/docId/getPdf/20240416-1-EN/20240416-1-EN.pdf): audit before deployment, upgrade compatibility.
+
 ---
 
 ## 13. Deployment and operations checklist
+
+A step-by-step list for going live, followed by the runbooks for operating the token afterwards. Each step names the requirement it satisfies.
 
 **Before deployment**
 
@@ -794,16 +1263,24 @@ Requirements verified by document or process review rather than tests: HK-TOK-00
 - [ ] Exact commit pinned; independent audit complete; findings closed (HK-SEC-001).
 - [ ] Target chain supports the compiler / EVM version; dry-run on a fork (HK-SEC-006).
 - [ ] Decimals, name, symbol, tokenId, terms URI + hash reviewed four-eyes (HK-OPS-003).
-- [ ] Forwarder = disabled; cross-chain roles not granted; unused variants not deployed (HK-INT-002, -003).
+- [ ] Forwarder = `address(0)` on the token and the rule; `CROSS_CHAIN_ROLE`, `BURNER_FROM_ROLE`, `BURNER_SELF_ROLE` not granted; no CCIP admin (HK-INT-002, -003, HK-RED-002).
 - [ ] Key ceremony complete; multisigs and timelock deployed and tested (HK-GOV-005).
 
 **At deployment**
 
 - [ ] Deploy Standalone; verify source on the public verifier.
-- [ ] Grant operational roles to their designated holders (§8.2), then move `DEFAULT_ADMIN_ROLE` to the governance multisig/timelock and revoke it from the deployer (two-step) (HK-GOV-004).
-- [ ] Enable the allowlist before the first mint (HK-TRF-009).
+- [ ] Grant operational roles to their designated holders (§8.8), then move `DEFAULT_ADMIN_ROLE` to the governance multisig/timelock and revoke it from the deployer (two-step) (HK-GOV-004).
+- [ ] Deploy `RuleWhitelist` (`checkSpender` = true, `allowMintBurn` = true, forwarder `address(0)`), hand its admin to governance, list the first holders, then set it on the token with `setRuleEngine` before the first mint (HK-TRF-001, -006, -009).
 - [ ] Register documents (HK-DOC-001).
 - [ ] Indexer and monitoring live before the first mint (HK-OBS-001..003).
+
+**Why the deployment steps come in this order.** CMTAT takes the admin address as a constructor parameter. If that address is a set-up key rather than the governance multisig:
+
+- the set-up key grants the operational roles while it still holds the admin role;
+- it then hands the admin role to the governance multisig and timelock;
+- finally it renounces the role, after the handover has been verified (HK-GOV-004).
+
+This spares the governance signers from routine set-up, and leaves the set-up key with no power once deployment ends. If governance is set as admin from the start, the same role grants are made through the timelock before go-live. The whitelist rule is set on the token, and the indexer is live, before the first mint. That way no token ever exists while transfers are unrestricted or unmonitored.
 
 **Operations (runbooks)**
 
@@ -819,9 +1296,20 @@ Requirements verified by document or process review rather than tests: HK-TOK-00
 | RB-08 Chain fork / outage | Network event | Canonical-chain decision → freeze register updates → reconcile |
 | RB-09 Key compromise | Alert | Pause → rotate → assess forced actions → disclose |
 
+### Main Hong Kong references for §13
+
+Hong Kong sources behind the deployment gates and runbooks.
+
+- [SFC circular 26EC22 (revised 20 Apr 2026), tokenisation of SFC-authorised investment products](https://apps.sfc.hk/edistributionWeb/gateway/EN/circular/doc?refNo=26EC22): ¶19 competent staff, ¶20–21 prior consultation and material changes.
+- [SFC circular 26EC23 (20 Apr 2026), secondary trading of tokenised SFC-authorised products](https://apps.sfc.hk/edistributionWeb/gateway/EN/circular/doc?refNo=26EC23): ¶22 suspension notification, ¶26 material changes.
+- [23EC52 Appendix (Parts A and B)](https://apps.sfc.hk/edistributionWeb/api/circular/openAppendix?lang=EN&refNo=23EC52&appendix=0): Part A (d) business continuity and chain migration.
+- [HKMA custody guidance Annex (27 May 2026)](https://brdr.hkma.gov.hk/eng/doc-ldg/docId/getPdf/20260527-7-EN/20260527-7-EN.pdf): ¶10 whitelist change control, ¶11(a) key generation.
+
 ---
 
 ## 14. Decisions and open questions
+
+Decisions that legal, compliance, product, custody and engineering owners must take before or during implementation. Each has a default proposal so work can proceed, and a flag showing whether it blocks implementation.
 
 | ID | Owner | Question | Default proposal | Blocking? |
 |---|---|---|---|---|
@@ -830,7 +1318,7 @@ Requirements verified by document or process review rather than tests: HK-TOK-00
 | D-LEG-03 | Legal | What legal basis supports forced transfer and recovery (terms, court order, statute), and what due process applies? | Enabled only with an explicit terms clause | Yes, for HK-ENF-003 |
 | D-LEG-04 | Legal | Is an on-chain address, or a hash, personal data under the PDPO in this design? | Treat as possibly personal data; use opaque references | No |
 | D-LEG-05 | Legal | What notice period applies to upgrades and material changes, toward the SFC and investors? | Sets the timelock delay | If upgradeable |
-| D-CMP-01 | Compliance | Which eligibility criteria map to allowlist classes? Are per-class contracts required? | One contract per class | No |
+| D-CMP-01 | Compliance | Which eligibility criteria map to whitelist classes? Are per-class contracts required? | One token and one whitelist per class | No |
 | D-CMP-02 | Compliance | Is P2P transfer between investors permitted for each class? | Not permitted unless terms allow | Yes, for P2 |
 | D-CMP-03 | Compliance | What is the reconciliation frequency, and the tolerance for breaks? | Daily + cut-off; zero tolerance | No |
 | D-PRD-01 | Product | Which asset profile (§3.2) and scenario (§3.1) applies? | — | Yes |
@@ -838,19 +1326,30 @@ Requirements verified by document or process review rather than tests: HK-TOK-00
 | D-PRD-03 | Product | Are snapshots or distributions needed on-chain? | No (off-chain) | No |
 | D-PRD-04 | Product / Eng | Must pause also stop issuer mint and burn? CMTAT does not. | Accept the CMTAT behaviour; document it | No |
 | D-CUS-01 | Custody | Holding model: direct, custodian, nominee or omnibus? | Distributor nominee (precedent D-06) | Yes |
-| D-CUS-02 | Custody | Who holds the admin, emergency and operational keys, and with what thresholds? | §8.2 | Yes |
+| D-CUS-02 | Custody | Who holds the admin, emergency and operational keys, and with what thresholds? | §8.8 | Yes |
 | D-ENG-01 | Engineering | Immutable or upgradeable? | Immutable (HK-UPG-002) | Yes |
-| D-ENG-02 | Engineering | Allowlist variant (P1) or RuleEngine (P2)? | P1 unless HK-TRF-005 P2P blocking or caps are needed | Yes |
+| D-ENG-02 | Engineering | A single `RuleWhitelist` set directly (P1), or a RuleEngine with several rules (P2)? | P1 unless P2P blocking (HK-TRF-005), a supply cap or other rules are needed | Yes |
 | D-ENG-03 | Engineering | Which network: public-permissionless, public-permissioned or private? | Public EVM + permissioned token (precedent D-06), subject to HK-PRV-004 | Yes |
 | D-ENG-04 | Engineering | Fork CMTAT to remove "admin has all roles", using the v3.3.0 `_authorize*` hooks? | No fork; mitigate with governance (a fork increases audit scope) | No |
-| D-ENG-05 | Engineering | Implement a supply cap, as a rule or an extension? | Yes for fixed-size profiles | Per profile |
+| D-ENG-05 | Engineering | Implement a supply cap? | Yes for fixed-size profiles, with `RuleMaxTotalSupply` or `RuleIssuanceCap` behind a RuleEngine (P2), after audit | Per profile |
 | D-ENG-06 | Engineering | Is DvP in scope, and against which cash token? | Out of scope for P1 | No |
 | D-ENG-07 | Engineering | v3.3.0 (unaudited, more fixes) or v3.0.0 (audited)? | v3.3.0 + new audit; fallback v3.0.0 | Yes |
-| D-ENG-08 | Engineering | Does `batchTransfer` apply the full validation, including the allowlist? Does `forwarder = address(0)` fully disable ERC-2771? | Verify in audit | Yes |
+| D-ENG-08 | Engineering | Does `batchTransfer` apply the full validation, including the rule? Does `forwarder = address(0)` fully disable ERC-2771 on the token and on the rule? | Verify in audit | Yes |
+
+### Main Hong Kong references for §14
+
+Hong Kong sources that raise the open questions.
+
+- [SFC circular 26EC22 (revised 20 Apr 2026), tokenisation of SFC-authorised investment products](https://apps.sfc.hk/edistributionWeb/gateway/EN/circular/doc?refNo=26EC22): ¶10–11 register, ¶16 legal opinion, ¶21 material changes.
+- [SFC circular 23EC52 (2 Nov 2023), tokenised securities-related activities](https://apps.sfc.hk/edistributionWeb/gateway/EN/circular/doc?refNo=23EC52): ¶6 classification of digital securities, ¶20 disclosure of administrative controls.
+- [SFC & HKMA joint circular 23EC67 (22 Dec 2023), virtual asset-related activities](https://apps.sfc.hk/edistributionWeb/gateway/EN/circular/doc?refNo=23EC67): classification as a virtual asset.
+- [HKMA custody guidance Annex (27 May 2026)](https://brdr.hkma.gov.hk/eng/doc-ldg/docId/getPdf/20260527-7-EN/20260527-7-EN.pdf): custody and key holding.
 
 ---
 
 ## 15. Research gaps and confidence
+
+How much confidence each part of the research deserves, what it rests on, and what is still missing. Use it to decide which facts to re-verify before relying on them.
 
 | Area | Confidence | Basis | Gaps |
 |---|---|---|---|
@@ -862,17 +1361,31 @@ Requirements verified by document or process review rather than tests: HK-TOK-00
 | ChinaAMC / CMTAT-lineage finding | **High (on-chain), Medium (attribution)** | Sourcify exact match and RPC calls, re-verified for this document; prospectus describes Libeara on Ethereum | Issuer does not name the addresses or CMTAT; class-to-address mapping inferred from `name()` |
 | Other tokenised MMFs (BlackRock, Bosera, Harvest, others) | Low–Medium | Mixed primary and secondary | No SFC tokenised-product register found; Harvest conflicting |
 | CMTAT v3.0.0 / v3.3.0 code facts | **High** | Source read at pinned tags | Halborn report date format ambiguous; RuleEngine conditional-transfer rules and IncomeVault conformance not verified |
-| CMTAT framework spec | High | June 2026 PDF from cmta.ch | Swiss share and debt tokenisation standards not reviewed |
+| CMTAT framework spec and equivalency template | High | June 2026 PDF and equivalency template v0.4.0 (PDF v0.3.0), read in `submodule/cmtat-analysis/EVM/CMTAT-equivalency-assessment` | Swiss share and debt tokenisation standards not reviewed; the template counts access control as mandatory while the specification lists it as optional |
+| Rules v0.7.0 `RuleWhitelist` semantics | High (code), Low (assurance) | Rule sources read at commit `492f7a5a` (fetched from GitHub at that commit while the submodule clone was still running); `RULE_SEMANTICS.md` | Not audited; the equivalency template describes the whitelist as "not checked" on mint and burn, whereas the code checks the recipient on mint and the holder on burn (only the minter/burner as spender is exempt) |
 | ERC-7943, ERC-7551, ERC-8343 status | Low | Repository references only | EIP status pages not checked |
 | Confidential-token alternatives (CMTAT-Confidential, private-CMTAT-aztec, CMTAT-Canton, available locally) | Not assessed | — | Out of scope; relevant to HK-PRV-004 |
+
+### Main Hong Kong references for §15
+
+Where to re-check the Hong Kong facts graded in the table.
+
+- [SFC circular 23EC52 (2 Nov 2023), tokenised securities-related activities](https://apps.sfc.hk/edistributionWeb/gateway/EN/circular/doc?refNo=23EC52): and the other SFC circulars, through the same e-Distribution gateway.
+- [HKMA, Sale and distribution of tokenised products (20 Feb 2024)](https://brdr.hkma.gov.hk/eng/doc-ldg/docId/getPdf/20240220-10-EN/20240220-10-EN.pdf): status confirmed only indirectly.
+- [ChinaAMC Digital OFC prospectus (26 Oct 2026), Schedule 6](https://www.chinaamc.com.hk/jeecg-boot/sys/common/static/temp/E-Prospectus-ChinaAMCDigitalOFC-EN_1792964983455.pdf): basis of the ChinaAMC attribution.
+- [LegCo LCQ1, policy on the development of digital assets (4 Nov 2026)](https://www.info.gov.hk/gia/general/202611/04/P2026110400341.htm): quotes obtained through a summariser.
 
 ---
 
 ## 16. Sources and bibliography
 
+Every source cited in the document, grouped by type.
+
 All sources were accessed on **2026-11-18** unless stated. For SFC circulars, the gateway URL is the canonical page and the `openFile` URL returns the PDF.
 
 ### Hong Kong regulatory
+
+Circulars, guidance, policy statements and Legislative Council answers from the SFC, the HKMA and the HKSAR Government (used mainly in §4).
 
 1. SFC, *Circular on intermediaries engaging in tokenised securities-related activities*, 23EC52, 2 Nov 2023. Page: https://apps.sfc.hk/edistributionWeb/gateway/EN/circular/doc?refNo=23EC52 · PDF: https://apps.sfc.hk/edistributionWeb/api/circular/openFile?lang=EN&refNo=23EC52 · Appendix: https://apps.sfc.hk/edistributionWeb/api/circular/openAppendix?lang=EN&refNo=23EC52&appendix=0
 2. SFC, *Circular on tokenisation of SFC-authorised investment products*, 23EC53, 2 Nov 2023 (superseded): https://apps.sfc.hk/edistributionWeb/gateway/EN/circular/doc?refNo=23EC53
@@ -900,6 +1413,8 @@ All sources were accessed on **2026-11-18** unless stated. For SFC circulars, th
 
 ### Hong Kong precedents
 
+Press releases, product pages, prospectuses and on-chain verification for the products in §5.
+
 24. HKMA, tokenised green bond, 16 Feb 2023: https://www.hkma.gov.hk/eng/news-and-media/press-releases/2023/02/20230216-3/
 25. HKMA, multi-currency digital green bonds, 7 Feb 2024: https://www.hkma.gov.hk/eng/news-and-media/press-releases/2024/02/20240207-6
 26. HKMA, digital green bonds, 11 Nov 2025: https://www.hkma.gov.hk/eng/news-and-media/press-releases/2025/11/20251111-6/
@@ -911,26 +1426,42 @@ All sources were accessed on **2026-11-18** unless stated. For SFC circulars, th
 32. HashKey / Bosera tokenised MMF ETF, 28 Mar 2025: https://group.hashkey.com/en/hashkey-group-and-bosera-launch-worlds-first-tokenised-money-market-etf/
 33. BlackRock HKD Digital Liquidity Fund: https://www.blackrock.com/hk/en/investment-ideas/hkd-digital-liquidity-fund
 34. UBS tokenised warrant, 7 Feb 2024: https://www.ubs.com/global/en/media/display-page-ndp/en-20240207-tokenized-warrant.html
-35. Sourcify verification of `0x37686928DDf77BE20fc4199f03f0638d90D9907E` (chain 1), `CMTAT_PROXY`, exact match: https://sourcify.dev/server/v2/contract/1/0x37686928ddf77be20fc4199f03f0638d90d9907e
+35. Sourcify verification of [`0x37686928DDf77BE20fc4199f03f0638d90D9907E`](https://etherscan.io/address/0x37686928DDf77BE20fc4199f03f0638d90D9907E) (chain 1), `CMTAT_PROXY`, exact match: https://sourcify.dev/server/v2/contract/1/0x37686928ddf77be20fc4199f03f0638d90d9907e
 
 ### Standards and code
+
+Technical standards, the CMTAT specification, the code repositories and the audit report used in §8.
 
 36. EIP-20 Token Standard (Final): https://eips.ethereum.org/EIPS/eip-20
 37. RFC 2119: https://www.rfc-editor.org/rfc/rfc2119.html · RFC 8174: https://www.rfc-editor.org/rfc/rfc8174.html
 38. CMTA, *CMTAT Framework: Blockchain agnostic functional specifications*, June 2026: https://cmta.ch/content/8cad806da33b5cd9a43849f6d0bafe5f/cmtat-framework-functional-specifications-june-2026.pdf · Sep 2025 edition: https://cmta.ch/content/cc34d91eddc448b66ab4c1cfe93b1138/cmtat-framework-functional-specifications-september-2025.pdf · Standard page: https://cmta.ch/standards/cmta-token-cmtat
 39. CMTAT repository: https://github.com/CMTA/CMTAT · Releases: https://github.com/CMTA/CMTAT/releases · v3.0.0: https://github.com/CMTA/CMTAT/tree/v3.0.0 · v3.3.0: https://github.com/CMTA/CMTAT/tree/v3.3.0 · CHANGELOG at v3.3.0: https://github.com/CMTA/CMTAT/blob/v3.3.0/CHANGELOG.md · Documentation: https://github.com/CMTA/CMTAT/blob/v3.3.0/doc/README.md
 40. Halborn, *CMTAT Smart Contract Security Assessment* (v3.0.0): `doc/audits/Halborn-CMTATv3.0.0-2025/Taurus_CMTAT_Smart_Contract_Security_Assessment_Report_Halborn.pdf` at tag v3.0.0
-41. CMTA RuleEngine (v3.0.0-rc7), Rules (v0.7.0), DocumentEngine (v0.4.0), SnapshotEngine (v0.5.0), DebtEngine (v0.3.0), IncomeVault (v2.0.0-rc0), CMTAT-Factory (v0.5.0): https://github.com/CMTA (local checkouts under `cmtat-analysis/EVM/`)
+41. CMTA RuleEngine (v3.0.0-rc7), Rules (v0.7.0), DocumentEngine (v0.4.0), SnapshotEngine (v0.5.0), DebtEngine (v0.3.0), IncomeVault (v2.0.0-rc0), CMTAT-Factory (v0.5.0): https://github.com/CMTA (checkouts under `submodule/cmtat-analysis/EVM/` in this repository)
+42. CMTA, *CMTAT Equivalency Assessment Criteria*, template v0.4.0 (`README.md`) and specification PDF v0.3.0: https://github.com/CMTA/CMTAT-equivalency-assessment (in this repository at `submodule/cmtat-analysis/EVM/CMTAT-equivalency-assessment`, commit `bac6380`). The June 2026 functional specification PDF is also stored there under `doc/`.
+43. CMTA Rules v0.7.0, `README.md` and `doc/technical/guides/RULE_SEMANTICS.md`; `RuleWhitelist` sources under `src/rules/validation/`: https://github.com/CMTA/Rules/tree/v0.7.0
+44. CMTA `cmtat-analysis` repository, used for every code fact in this document: https://github.com/CMTA/cmtat-analysis at commit `77cb73c`, path `submodule/cmtat-analysis`.
 
 ---
 
 ## 17. Summary of key architectural decisions
 
-1. **The base token is generic and small; behaviour varies by profile.** A permissioned ERC-20 with role-gated mint and burn, freeze and partial freeze, pause, deactivation, allowlist and document references. Snapshots, debt data, rule engines, DvP and distributions are profile-specific modules, never defaults.
-2. **CMTAT is a suitable foundation.** It maps directly onto the controls the SFC and HKMA name, and a CMTAT-lineage contract is already used by SFC-authorised tokenised funds on Ethereum. The recommended starting point is the **v3.3.0 allowlist variant, standalone (immutable)**, **subject to an independent audit**. v3.0.0 is the audited fallback.
-3. **The off-chain register is the golden source**, with mandatory reconciliation. Eligibility and all personal data stay off-chain; only boolean allowlist entries and opaque references go on-chain.
+The decisions that shape the design, in one list, followed by the open questions that still block implementation.
+
+1. **The base token is generic and small; behaviour varies by profile.** A permissioned token (ERC-20 on EVM) with role-gated mint and burn, freeze and partial freeze, pause, deactivation, a whitelist and document references. Snapshots, debt data, rule engines, DvP and distributions are profile-specific modules, never defaults.
+2. **CMTAT is a suitable foundation.** It maps directly onto the controls the SFC and HKMA name, and a CMTAT-lineage contract is already used by SFC-authorised tokenised funds on Ethereum. Every mandatory function of the chain-agnostic CMTAT standard serves a Hong Kong requirement (§8.3). On EVM, the recommended starting point is **CMTAT v3.3.0 Standard, standalone (immutable), with `RuleWhitelist` as its rule**, **subject to an independent audit** of both. v3.0.0 is the audited fallback for the token.
+3. **The off-chain register is the golden source**, with mandatory reconciliation. Eligibility and all personal data stay off-chain; only yes/no whitelist entries and opaque references go on-chain.
 4. **Immutability over upgradeability by default.** Change happens through consultation, migration and re-issue, consistent with 26EC22 ¶21 and fn 3.
 5. **CMTAT's "admin holds all roles" design is mitigated, not forked.** The admin key is a high-threshold multisig behind a timelock. Operational and emergency keys are separate.
 6. **Excluded from the initial release:** cross-chain, meta-transactions, permit, ERC-1363, on-chain NAV, on-chain distributions, DvP, and holder self-burn.
 
-**Remaining questions that block implementation** (§14): legal classification and register-of-title designation (D-LEG-01/02); legal basis for forced transfer and recovery (D-LEG-03); holding model and key custody (D-CUS-01/02); network choice (D-ENG-03); allowlist vs RuleEngine (D-ENG-02); v3.3.0-plus-audit vs v3.0.0 (D-ENG-07); and audit confirmation of `batchTransfer` validation and ERC-2771 disablement (D-ENG-08).
+**Remaining questions that block implementation** (§14): legal classification and register-of-title designation (D-LEG-01/02); legal basis for forced transfer and recovery (D-LEG-03); holding model and key custody (D-CUS-01/02); network choice (D-ENG-03); single whitelist rule vs RuleEngine (D-ENG-02); v3.3.0-plus-audit vs v3.0.0 (D-ENG-07); and audit confirmation of `batchTransfer` validation and ERC-2771 disablement (D-ENG-08). The unused Standard functions (cross-chain, self-burn, CCIP) stay disabled by configuration.
+
+### Main Hong Kong references for §17
+
+The Hong Kong sources the key decisions rest on.
+
+- [SFC circular 26EC22 (revised 20 Apr 2026), tokenisation of SFC-authorised investment products](https://apps.sfc.hk/edistributionWeb/gateway/EN/circular/doc?refNo=26EC22): ¶13 permissioned token, ¶21 material changes, fn 3 burn and re-issue.
+- [SFC circular 23EC52 (2 Nov 2023), tokenised securities-related activities](https://apps.sfc.hk/edistributionWeb/gateway/EN/circular/doc?refNo=23EC52): ¶31 whitelisting.
+- [23EC52 Appendix (Parts A and B)](https://apps.sfc.hk/edistributionWeb/api/circular/openAppendix?lang=EN&refNo=23EC52&appendix=0): Part A (b)(i) audit, (c)(iii) reconciliation.
+- [ChinaAMC Digital OFC prospectus (26 Oct 2026), Schedule 6](https://www.chinaamc.com.hk/jeecg-boot/sys/common/static/temp/E-Prospectus-ChinaAMCDigitalOFC-EN_1792964983455.pdf): the market precedent.
