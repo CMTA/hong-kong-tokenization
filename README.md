@@ -942,6 +942,48 @@ The changes between the audited v3.0.0 and the latest v3.3.0 that matter for thi
 
 Every role in the recommended EVM configuration, the functions it unlocks, and who should hold it in profile HK-P1. The configuration has two contracts: the token (CMTAT v3.3.0 `CMTATStandardStandalone`) and its whitelist rule (Rules v0.7.0 `RuleWhitelist`). Each has its own access control. The reasoning behind each proposed holder follows the table. In the table, "multisig" means any M-of-N approval: an on-chain multisig or an off-chain quorum key (MPC or HSM). Hong Kong sources do not choose between them for a token's administrative roles. For the custody of client assets they are technology-neutral: [25EC44](https://apps.sfc.hk/edistributionWeb/gateway/EN/circular/doc?refNo=25EC44) names HSMs, MPC and multi-sig as custody solutions alike, and [26EC31](https://apps.sfc.hk/edistributionWeb/gateway/EN/circular/doc?refNo=26EC31) ¶21(c) gives "multi-signature and key sharding" as examples. They set one limit: cold wallets "should not include smart contracts on public blockchains" ([25EC44](https://apps.sfc.hk/edistributionWeb/gateway/EN/circular/doc?refNo=25EC44) ¶5; [HKMA custody Annex](https://brdr.hkma.gov.hk/eng/doc-ldg/docId/getPdf/20260527-7-EN/20260527-7-EN.pdf) ¶11(c)), which rules out a smart-contract multisig as a custodian's cold wallet. Beyond that limit, the choice is outside the scope of this document.
 
+The diagram groups the roles by holder: each box on the left is one signer group or key, and each arrow is a role it is granted. The table then gives the functions behind each role, and the reasoning follows it.
+
+```mermaid
+flowchart LR
+  subgraph HOLD["Key holders (P1)"]
+    GOV["Governance multisig<br/>behind a timelock"]
+    REC["Recovery multisig<br/>(governance threshold)"]
+    ISS["Issuance multisig<br/>or service key"]
+    RED["Redemption multisig<br/>or service key"]
+    EMG["Emergency multisig<br/>(low threshold)"]
+    CMP["Compliance multisig"]
+    ELIG["Eligibility service key"]
+    PRD["Product operations<br/>(four-eyes)"]
+  end
+  subgraph TOK["Token: CMTATStandardStandalone"]
+    TADM["DEFAULT_ADMIN_ROLE<br/>(implicitly every role)"]
+    TMIN["MINTER_ROLE"]
+    TBUR["BURNER_ROLE"]
+    TPAU["PAUSER_ROLE"]
+    TENF["ENFORCER_ROLE<br/>ERC20ENFORCER_ROLE"]
+    TDOC["DOCUMENT_ROLE<br/>EXTRA_INFORMATION_ROLE"]
+    TNOT["Not granted:<br/>BURNER_FROM_ROLE, BURNER_SELF_ROLE,<br/>CROSS_CHAIN_ROLE"]
+  end
+  subgraph RUL["Rule: RuleWhitelist"]
+    RADM["DEFAULT_ADMIN_ROLE<br/>(implicitly every rule role)"]
+    RADD["ADDRESS_LIST_ADD_ROLE"]
+    RREM["ADDRESS_LIST_REMOVE_ROLE"]
+  end
+  GOV --> TADM
+  GOV --> RADM
+  REC -->|"burnAndMint only (RB-05)"| TMIN
+  REC -->|"burnAndMint only (RB-05)"| TBUR
+  ISS --> TMIN
+  RED --> TBUR
+  EMG --> TPAU
+  CMP --> TENF
+  CMP --> RREM
+  ELIG --> RADD
+  ELIG --> RREM
+  PRD --> TDOC
+```
+
 | Contract | Role | Functions (v3.3.0 / Rules v0.7.0) | Proposed holder (P1) | Notes |
 |---|---|---|---|---|
 | Token | `DEFAULT_ADMIN_ROLE` | Everything (implicit); `setName` / `setSymbol`, `setRuleEngine`, `deactivateContract`, `forcedTransfer`, `setCCIPAdmin` | Governance multisig (e.g. 3-of-5) behind a timelock | Never used for routine operations; the only key that can detach the whitelist rule |
@@ -1226,6 +1268,21 @@ The legal documents decide which state extinguishes holder rights (HK-RED-001).
 
 Profiles are named configurations of the same base token. A product starts from HK-P1 and moves to another profile only when one of its requirements cannot be met otherwise.
 
+The diagram shows the order in which a product's needs move it away from HK-P1. Each question is a requirement the default profile cannot meet; a product that answers no to all of them stays on HK-P1.
+
+```mermaid
+flowchart TD
+  START["New product or class:<br/>start from HK-P1"] --> Q1{"On-chain debt data needed?<br/>(bonds, notes)"}
+  Q1 -->|"yes"| PD["HK-P3-DEBT"]
+  Q1 -->|"no"| Q2{"On-chain record dates needed?<br/>(shares)"}
+  Q2 -->|"yes"| PE["HK-P3-EQ"]
+  Q2 -->|"no"| Q3{"Backed by a physical asset?<br/>(gold)"}
+  Q3 -->|"yes"| PP["HK-P3-PHYS<br/>P2 with a supply cap or reserve rule"]
+  Q3 -->|"no"| Q4{"More than a yes/no list?<br/>venue-only transfers, caps,<br/>holder limits, windows"}
+  Q4 -->|"yes"| P2["HK-P2<br/>RuleEngine holding RuleWhitelist<br/>and further rules"]
+  Q4 -->|"no"| P1["HK-P1<br/>RuleWhitelist set directly"]
+```
+
 | Profile | Base | Additions | Typical use |
 |---|---|---|---|
 | **HK-P1** | CMTAT v3.3.0 `CMTATStandardStandalone` + Rules v0.7.0 `RuleWhitelist` set directly as rule engine | None | AUTH fund classes (primary only), TS with yes/no eligibility |
@@ -1274,6 +1331,33 @@ A one-page view of every feature, sorted into five columns: part of every deploy
 - **The same token grows into P2 without redeployment.** Replacing the single rule by a RuleEngine holding the whitelist plus a supply cap or a venue rule is one governed `setRuleEngine` call. That is still a material change to consult on (HK-UPG-005), but it avoids a migration.
 - **Integrators get the [ERC-1404](https://github.com/ethereum/EIPs/issues/1404) views** (`detectTransferRestriction`, `messageForTransferRestriction`), with a reason code for each rejection (codes 21–25 for the whitelist).
 - **It is consistent with market practice.** The ChinaAMC tokens (D-06) also restrict transfers with a whitelist behind a rule engine. That shows the approach is accepted in a live product, not that their implementation should be reused: the recommendation rests on the requirements and on upstream CMTA code.
+
+**How a transfer is checked in P1.** The sequence below follows a `transferFrom` through CMTAT v3.3.0 `CMTATStandardStandalone` and Rules v0.7.0 `RuleWhitelist`, at the pinned commits. The token runs its own checks first, then calls the rule; any failed check reverts the whole call, and only a transfer that passes them all moves balances and emits events.
+
+```mermaid
+sequenceDiagram
+  participant S as Spender
+  participant T as Token (CMTAT v3.3.0)
+  participant R as RuleWhitelist (Rules v0.7.0)
+  participant I as Indexer
+  S->>T: transferFrom(from, to, value)
+  Note over T: 1. Unfrozen balance of from covers value<br/>(partial freeze), else revert
+  Note over T: 2. Token not paused, else revert
+  Note over T: 3. Spender, from and to not frozen, else revert
+  T->>R: transferred(spender, from, to, value), under a reentrancy guard
+  Note over R: 4. Spender listed (when checkSpender is on)<br/>5. from listed<br/>6. to listed<br/>else revert with a restriction code
+  R-->>T: returns (read-only check)
+  T->>T: allowance spent, balances moved
+  T-->>I: Transfer event
+```
+
+The other paths differ in a few points:
+
+- **A plain `transfer`** passes no spender, so the token calls the rule's three-argument `transferred(from, to, value)` and the spender check (step 4) does not apply.
+- **Mint and burn** replace steps 2 and 3 with a check that the token is not deactivated and that the recipient (mint) or holder (burn) is not frozen. A pause therefore stops holder transfers but not minting or burning (HK-EMG-002). In the rule, `allowMint` or `allowBurn` must be on, and only the recipient of a mint or the holder of a burn must be listed.
+- **The read-only views** that integrators call before a transfer (`canTransfer`, `detectTransferRestriction`) evaluate the same conditions without reverting (HK-TRF-003).
+
+*Code:* `CMTATBaseCommon.transferFrom` and `_checkTransferred`, `CMTATBaseRuleEngine._checkTransferred`, `ValidationModuleRuleEngine._transferred`, `ValidationModule._canTransferStandardByModuleAndRevert` (CMTAT `08b4fd02`); `RuleWhitelistBase._detectTransferRestriction` and `_detectTransferRestrictionFrom` (Rules `492f7a5a`).
 
 **What it costs, and how P1 handles it:**
 
@@ -1507,6 +1591,28 @@ A step-by-step list for going live, followed by the runbooks for operating the t
 - finally it renounces both roles, after the handover has been verified (HK-GOV-004).
 
 This spares the governance signers from routine set-up, and leaves the set-up key with no power once deployment ends. If governance is set as admin from the start, the same role grants are made through the timelock before go-live. The whitelist rule is passed to the token's constructor, and the indexer is live, before the first mint. That way no token ever exists while transfers are unrestricted or unmonitored.
+
+The diagram shows the same order as a flow, with the P2 branch. The steps that must come before the first mint are the rule set on the token, the admin handover and the indexer.
+
+```mermaid
+flowchart TD
+  A1["Deploy RuleWhitelist<br/>admin = set-up key<br/>checkSpender on, mint and burn allowed"] --> A2["Grant ADDRESS_LIST_ADD_ROLE<br/>and ADDRESS_LIST_REMOVE_ROLE"]
+  A2 --> PQ{"Profile?"}
+  PQ -->|"P1"| B1["Deploy CMTATStandardStandalone<br/>ruleEngine = RuleWhitelist<br/>forwarder = address(0)"]
+  PQ -->|"P2"| C1["Deploy RuleEngine"]
+  C1 --> C2["Deploy the token<br/>ruleEngine = RuleEngine"]
+  C2 --> C3["Bind the token to the engine<br/>(COMPLIANCE_MANAGER_ROLE)"]
+  C3 --> C4["Deploy the cap rule with the token address<br/>RuleIssuanceCap: bind the engine to it"]
+  C4 --> C5["Add RuleWhitelist and the cap rule<br/>(RULES_MANAGEMENT_ROLE)"]
+  B1 --> D1["Grant the token's operational roles (§8.8)"]
+  C5 --> D1
+  D1 --> D2["Grant DEFAULT_ADMIN_ROLE on every contract<br/>to the governance multisig and timelock"]
+  D2 --> D3["Verify the handover"]
+  D3 --> D4["Set-up key renounces its admin roles"]
+  D4 --> E1["Eligibility service lists the first holders<br/>Documents registered<br/>Indexer and monitoring live"]
+  E1 --> E2["P2: check canTransfer"]
+  E2 --> F1["First mint"]
+```
 
 **Operations (runbooks)**
 
