@@ -4,12 +4,22 @@ All notable changes to the Hong Kong asset tokenisation specification (`README.m
 
 ## Versioning
 
-The specification uses a `MAJOR.MINOR` version, shown in the status line at the top of `README.md`. Before 1.0 the document is a draft and any part of it may change.
+The specification uses a `MAJOR.MINOR` version, shown in the status line at the top of `README.md`.
 
-- **MAJOR**: a change that invalidates earlier conclusions. Examples: a different recommended profile or pinned CMTAT version, a requirement level changed in a way that breaks a design built on it (`SHOULD` to `MUST`, or a requirement withdrawn), a provenance downgraded from A.
-- **MINOR**: everything else that changes content. Examples: new requirements, sections, sources, precedents, threats or tests; a corrected fact; a re-checked regulatory status; a new research date.
+- **Before 1.0 (draft).** Any part of the document may change, and every release bumps MINOR (0.1, 0.2, …). A change that would be MAJOR after 1.0 is still a MINOR bump, but its entry starts with **Breaking:** so that a reader who built on the earlier version sees it.
+- **1.0 (first stable version).** Released when every criterion below is met.
+- **After 1.0.** MAJOR for a change that invalidates earlier conclusions. Examples: a different recommended profile or pinned CMTAT version, a requirement level changed in a way that breaks a design built on it (`SHOULD` to `MUST`, or a requirement withdrawn), a provenance downgraded from A. MINOR for everything else that changes content. Examples: new requirements, sections, sources, precedents, threats or tests; a corrected fact; a re-checked regulatory status; a new research date.
 
 Typo fixes, link repairs and layout changes need no version bump; list them under the next release.
+
+### Criteria for 1.0
+
+- **Audited pinned code.** HK-P1 and HK-P2 rest on audited releases of CMTAT, Rules and RuleEngine. Today only CMTAT v3.0.0 is audited: CMTAT v3.3.0, Rules v0.7.0 and RuleEngine v3.0.0-rc7 are not. The audited release CMTA plans for February 2027 can meet this criterion once it is pinned and §8 Part B is re-checked against it.
+- **Legal review.** Hong Kong counsel has reviewed the regulatory register (§4), every requirement with provenance A (§7) and every conclusion marked *subject to counsel*. A point counsel does not confirm is downgraded or kept as an open question.
+- **Open questions settled.** Every requirement with provenance D (§7) and every open question in §14 is either answered or kept open on purpose, with a stated default and the consequence if the default is wrong.
+- **Current regulatory status.** The research date is at most 30 days before the release, and every source in §4 and §16 has been re-checked on that date.
+- **CMTA approval.** CMTA has reviewed the document and approved its publication as a stable version.
+- **Release checklist.** Every item in the release checklist below is met.
 
 ## Change types
 
@@ -53,7 +63,7 @@ First draft of the specification for a token framework to tokenise assets in Hon
 - Executive summary and the recommended profile HK-P1, with the alternatives HK-P2 (RuleEngine with several rules) and HK-P3 (debt and snapshot variants) (§2, §10).
 - Asset and regulatory scenario profiles (§3) and a regulatory register of SFC, HKMA and Government sources with their status (§4).
 - A register of Hong Kong precedents (§5).
-  - The ChinaAMC tokenised money market funds and Digital Gold ETF run on a modified CMTAT v2.x fork, shown by their verified source code; the BlackRock HKD Digital Liquidity Fund token matches the same fork in bytecode.
+  - The ChinaAMC tokenised money market funds run on a modified CMTAT v2.x fork, shown by the verified source code of the token addresses that third-party trackers (DefiLlama, Trading Strategy) give; the issuers do not publish the addresses.
   - The fork is cited as market practice, never as a design to copy.
 - A requirements catalogue with RFC 2119 levels and provenance for every requirement (§6, §7).
 - A comparison with the CMTAT standard, chain-agnostic (§8 Part A), and an analysis of the CMTAT EVM implementation at pinned commits (§8 Part B), including the role map (§8.8) and proposed CMTAT improvements, led by NAV data as an integrated variant or an external engine (§8.9).
