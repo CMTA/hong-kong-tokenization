@@ -18,7 +18,39 @@ The main points of the document in one page. Each point names the section that g
 - **The off-chain register is the golden source.** Eligibility and all personal data stay off-chain; the chain holds only yes/no whitelist entries and opaque references, reconciled daily and at each cut-off (§9).
 - **Keys follow impact.** The token and rule admins sit on a high-threshold multisig behind a timelock, since the CMTAT admin implicitly holds every role. Pause and freeze sit on fast keys, minter and burner on separate keys, and unused roles (cross-chain, self-burn) are never granted (§8.8).
 - **Audit status decides the version.** Only CMTAT v3.0.0 has an independent audit. v3.3.0, the RuleEngine and the Rules are unaudited, so P1 is conditional on an audit of the exact commits and configuration (§2.1, §10.1, §15).
+- **CMTAT could do more for Hong Kong products** (§8.9). The main proposal is NAV data with explicit valuation time, precision, source and corrections, designed from the Hong Kong requirements rather than from an existing fork. On EVM it comes in two forms: an integrated module in a new deployment variant (`CMTATStandaloneNAV`) and an external engine (`CMTATStandaloneNAVEngine`). Others: a pause that can also stop issuance, a separate unpause role, an option to drop the admin's implicit roles, a two-step admin hand-over and a native supply cap.
 - **Still open before implementation** (§14): the legal classification and register of title, the legal basis for forced transfer and recovery, the holding model and key custody, the network choice, and v3.3.0 with an audit versus v3.0.0.
+
+## Main documents used
+
+The documents the specification rests on, what each one is, and what the specification takes from it. The full list, with status and paragraph references, is in the regulatory register (§4) and the bibliography (§16).
+
+**Hong Kong regulation**
+
+| Document | What it is | What this specification takes from it | Used in |
+|---|---|---|---|
+| SFC circular [23EC52](https://apps.sfc.hk/edistributionWeb/gateway/EN/circular/doc?refNo=23EC52) (2 Nov 2023) and its [Appendix](https://apps.sfc.hk/edistributionWeb/api/circular/openAppendix?lang=EN&refNo=23EC52&appendix=0) | The SFC's rules for licensed intermediaries dealing in, advising on or managing tokenised securities. Current. | The token-level controls the SFC names: transfer restrictions or whitelisting (¶31), administrative controls, a smart-contract audit "with a high level of confidence" (App. A (b)(i)), reconciliation of records (App. A (c)(iii)) and a chain-migration plan (App. A (d)). | §2, §7, §11, §13 |
+| SFC circular [26EC22](https://apps.sfc.hk/edistributionWeb/gateway/EN/circular/doc?refNo=26EC22) (revised 20 Apr 2026) | The SFC's rules for tokenising SFC-authorised investment products, such as funds. It replaced the 2023 circular [23EC53](https://apps.sfc.hk/edistributionWeb/gateway/EN/circular/doc?refNo=23EC53). | Registered form only, a **permissioned token** on public-permissionless networks (¶13), the product provider's responsibility for ownership records (¶10–11), burn and re-issue (fn 3), and prior consultation on material changes (¶21). | §2, §7, §9, §10 |
+| SFC circular [26EC23](https://apps.sfc.hk/edistributionWeb/gateway/EN/circular/doc?refNo=26EC23) (20 Apr 2026) | The SFC's rules for secondary trading of tokenised authorised products on licensed trading platforms. | Venue transfers, market makers, iNAV and suspension duties, which drive the secondary-trading profile and the venue rule of P2. | §3, §7, §10 |
+| SFC circulars [25EC57](https://apps.sfc.hk/edistributionWeb/gateway/EN/circular/doc?refNo=25EC57), [26EC31](https://apps.sfc.hk/edistributionWeb/gateway/EN/circular/doc?refNo=26EC31) and [26EC26](https://apps.sfc.hk/edistributionWeb/gateway/EN/circular/doc?refNo=26EC26) | Trading-platform products and custody, funds with virtual-asset exposure, and licensed stablecoins. | Whitelisting of client wallets for custody (25EC57 ¶13), key management (26EC31 ¶21(c)) and the regulated cash leg (26EC26). | §7, §9 |
+| HKMA [Sale and distribution of tokenised products](https://brdr.hkma.gov.hk/eng/doc-ldg/docId/getPdf/20240220-10-EN/20240220-10-EN.pdf) (20 Feb 2024) | HKMA guidance for banks that sell tokenised products. | The same administrative controls in the HKMA's words: restrictions on transfer, minting and burning, transaction reversals and redemption procedures, plus audits and disclosures. | §3, §7 |
+| HKMA [custody guidance](https://brdr.hkma.gov.hk/eng/doc-ldg/docId/getPdf/20260527-6-EN/20260527-6-EN.pdf) and [Annex](https://brdr.hkma.gov.hk/eng/doc-ldg/docId/getPdf/20260527-7-EN/20260527-7-EN.pdf) (27 May 2026) | HKMA guidance for banks that hold digital assets for clients. | Permissioned tokens that allow recovery of lost assets (¶9), whitelist controls (¶10) and key management (¶11(a)). | §7, §8.8, §13 |
+| HKMA [DLT risk management](https://brdr.hkma.gov.hk/eng/doc-ldg/docId/getPdf/20240416-1-EN/20240416-1-EN.pdf) and [Annex](https://brdr.hkma.gov.hk/eng/doc-ldg/docId/getPdf/20240416-2-EN/20240416-2-EN.pdf) (16 Apr 2024) | Non-binding HKMA guidance on the use of distributed ledgers by banks. | Audit before deployment, backward compatibility and data migration on upgrades, and a preference for widely accepted standards. | §7, §10, §12 |
+
+**Market precedent**
+
+| Document | What it is | What this specification takes from it | Used in |
+|---|---|---|---|
+| [ChinaAMC Digital OFC prospectus](https://www.chinaamc.com.hk/jeecg-boot/sys/common/static/temp/E-Prospectus-ChinaAMCDigitalOFC-EN_1792964983455.pdf) (26 Oct 2026), Schedule 6 | The offering document of the SFC-authorised tokenised money market funds on Ethereum. | The operating model of a live Hong Kong product: the roles (Standard Chartered/Libeara as tokenisation agent), Ethereum as the ledger, the transfer model, distributor nominee holdings, and the off-chain register that prevails over the chain. | §5, §9 |
+| [Sourcify verification](https://sourcify.dev/server/v2/contract/1/0x37686928ddf77be20fc4199f03f0638d90d9907e) of the ChinaAMC token implementation | The verified source code of the deployed contract on Ethereum mainnet. | Evidence that the product uses a modified CMTAT v2.x fork, which supports CMTAT as a base. | §5 |
+
+**CMTA standard and code**
+
+| Document | What it is | What this specification takes from it | Used in |
+|---|---|---|---|
+| CMTA, *CMTAT Framework: Blockchain agnostic functional specifications* (June 2026) | The chain-agnostic CMTAT standard: 14 mandatory functions and optional modules. | The baseline for the chain-agnostic comparison (Part A of §8). | §8 |
+| CMTA, *CMTAT Equivalency Assessment Criteria* (template v0.4.0) | CMTA's template for checking an implementation on any ledger against the standard. | The criterion numbers in Part A, and the layer vocabulary (ledger, contract, off-chain). | §8 |
+| CMTAT v3.0.0 and v3.3.0, Rules v0.7.0 (`submodule/cmtat-analysis`) | The EVM implementation of CMTAT and its transfer rules, including `RuleWhitelist`. | The EVM analysis (Part B of §8), the role map and the recommended configuration. | §8, §10, §13 |
 
 ---
 
@@ -354,6 +386,7 @@ Confidence key:
 
 - The only Hong Kong retail tokenised products with public, verifiable token contracts that were found (D-06, D-08, D-09) use a **permissioned, CMTAT-lineage ERC-20 with RuleEngine, whitelisting and an off-chain golden-source register**. This is evidence of **market practice**, not a regulatory endorsement of CMTAT.
 - The fork's NAV module shows that issuers extend the base for product-specific needs. This specification prefers those extensions to live **outside** the base token (§9).
+- **The precedent is not a template.** The fork is a modified, older CMTAT line with non-upstream code, and the audit status of those changes was not checked for this document. This specification uses it as evidence of what a live product needed, never as code or design to copy. Every recommendation is derived from the requirements of §7 and from upstream CMTA releases (§8.9.1 shows this for NAV data).
 - Holdings in the observed deployments are at **distributor (nominee) level**, which reduces on-chain exposure of end-investor data.
 
 ### Main Hong Kong references for §5
@@ -650,7 +683,7 @@ The Hong Kong sources cited most often in the *Rationale and source* column. Par
 
 ## 8. Comparison with the CMTAT standard and analysis of the CMTAT EVM implementation
 
-This section has two parts. **Part A (§8.1–§8.4)** compares the Hong Kong requirements of §7 with the **CMTAT standard** itself: the chain-agnostic functional specification published by CMTA. That comparison holds whatever the ledger: EVM, Tezos, Solana, Aztec, Canton or any other. **Part B (§8.5–§8.8)** analyses the **CMTAT EVM implementation** (Solidity), comparing ERC-20, the standard, CMTAT v3.0.0 and CMTAT v3.3.0 feature by feature. It ends with the role map of the recommended EVM configuration.
+This section has two parts. **Part A (§8.1–§8.4)** compares the Hong Kong requirements of §7 with the **CMTAT standard** itself: the chain-agnostic functional specification published by CMTA. That comparison holds whatever the ledger: EVM, Tezos, Solana, Aztec, Canton or any other. **Part B (§8.5–§8.8)** analyses the **CMTAT EVM implementation** (Solidity), comparing ERC-20, the standard, CMTAT v3.0.0 and CMTAT v3.3.0 feature by feature. It ends with the role map of the recommended EVM configuration and, in §8.9, with potential improvements to CMTAT, among them on-chain NAV data.
 
 ### Part A: chain-agnostic comparison with the CMTAT standard
 
@@ -927,6 +960,132 @@ The product provider remains responsible even when a tokenisation agent operates
 - **`ADDRESS_LIST_REMOVE_ROLE`: eligibility service key and compliance multisig.** Offboarding is routine for the service. Compliance also needs to remove an address quickly, for example a wallet reported as compromised. Removing an address moves no assets: it blocks transfers to and from that address. One caveat comes from the rule's code: **a burn needs the holder to be listed** (the rule checks `from` on every operation except a mint). An investor must therefore be redeemed and burned **before** being removed. Otherwise only the admin's `forcedTransfer`, which bypasses the rule, can burn the remaining tokens.
 - **Variant-specific roles: not applicable in P1.** These are the snapshot, debt, debt-engine, document-engine and proxy-upgrade roles. The Standard standalone variant does not have the corresponding functions. If a later profile adds them, each role gets a holder chosen by the same four principles. `PROXY_UPGRADE_ROLE` in particular must be treated like the admin (HK-UPG-003).
 
+### 8.9 Potential improvements to CMTAT
+
+Changes to the CMTAT standard or its EVM implementation that would make it fit Hong Kong products better. They come from the gaps found in Part A (§8.3) and from the role analysis (§8.8). The ChinaAMC fork (§5) is cited only to show that issuers already meet some of these needs on their own; none of its code or design is taken over. These are suggestions for CMTA, not requirements of this specification: P1 works without any of them, using the off-chain controls of §7 and §13. Provenance is C (engineering practice) throughout.
+
+#### 8.9.1 NAV and price data
+
+Hong Kong asks for price data around tokenised funds but nothing in CMTAT carries it. Secondary trading of a tokenised fund needs an indicative NAV (iNAV) published "typically … at least every 15 seconds", with its data source and update frequency disclosed, and a price-deviation alert against it ([26EC23](https://apps.sfc.hk/edistributionWeb/gateway/EN/circular/doc?refNo=26EC23) ¶12, ¶20; HK-LCA-005). Neither the CMTAT standard nor CMTAT v3.3.0 has a NAV or price function (§8.2, "NAV / price data": not covered). The only structured fields are the document and terms references and a free-text `information` string.
+
+**What the NAV data has to provide.** These properties follow from the Hong Kong requirements and from the rest of this specification. They are not taken from any existing contract:
+
+- **Its own publisher.** The key that publishes the NAV is not the key that mints, for the same separation of duties as minting and burning (HK-ISS-001, §8.8).
+- **An explicit valuation point and publication time.** A venue must be able to tell how old a value is, which the 15-second iNAV and the disclosure of update frequency require ([26EC23](https://apps.sfc.hk/edistributionWeb/gateway/EN/circular/doc?refNo=26EC23) ¶20).
+- **Its kind and source.** Each value says whether it is the official dealing NAV or an indicative NAV, and refers to the administrator's report it comes from ([26EC23](https://apps.sfc.hk/edistributionWeb/gateway/EN/circular/doc?refNo=26EC23) ¶20, data source).
+- **Visible corrections.** A correction is recorded as a correction, with a reference to its reason, and the earlier value stays in the event history (HK-OBS-001).
+- **No invented values.** A valuation that was not published stays missing; nothing is filled in from a later value.
+- **Precision and currency per product.** Each product sets its own number of decimals and its ISO 4217 currency.
+- **No effect on balances.** The token does no arithmetic with the NAV (HK-TOK-006), and the on-chain value is never the dealing reference (HK-LCA-005).
+
+**Proposal.** A NAV is data about the token, not part of how balances move. The standard should describe it once, and the EVM implementation should offer it in the two forms CMTAT already uses for debt data.
+
+**Proposal for the standard (chain-agnostic).** An optional *Valuation* module with four functions: publish a NAV, correct a NAV, know the latest NAV of a given kind, and know a NAV by its identifier. Each record holds the value, the valuation time, the publication time, the kind (official dealing NAV or indicative NAV) and a reference to the source report. The precision and the ISO 4217 currency are set once per token. A correction keeps the valuation time and the kind of the record it corrects, so it cannot move a NAV to another date.
+
+**Proposal for EVM: two variants with the same read interface.** CMTAT v3.3.0 already offers debt data in two forms: an integrated `DebtModule` (variant `CMTATStandaloneDebt`, role `DEBT_ROLE`) and an external engine behind `DebtEngineModule` (variant `CMTATStandaloneDebtEngine`, role `DEBT_ENGINE_ROLE`). NAV data can follow the same pattern. Both variants are built on the base of `CMTATStandardStandalone` (`CMTATBaseERC7551Enforcement`), so the P1 configuration of §10.1, including `RuleWhitelist`, carries over unchanged. Neither variant does arithmetic with the NAV (HK-TOK-006).
+
+1. **Integrated module: new deployment variant `CMTATStandaloneNAV` / `CMTATUpgradeableNAV`.** A `NAVModule` stores the records in the token (ERC-7201 namespaced storage, like the other modules). Publication and correction are gated by a new `NAV_ROLE` through an `_authorizeNAVManagement()` hook, as `DebtModule` does with `DEBT_ROLE`. The token emits the NAV events itself, so the indexer watches one contract.
+2. **External engine: new deployment variant `CMTATStandaloneNAVEngine` / `CMTATUpgradeableNAVEngine`.** A `NAVEngineModule` stores the address of a `NAVEngine`, set by a new `NAV_ENGINE_ROLE`, as `DebtEngineModule` does with `DEBT_ENGINE_ROLE`. The token's read functions forward to the engine and return an empty record while no engine is set. The engine holds the records, its own access control and its own events. One engine can serve several share classes, and it can be replaced without redeploying the token.
+
+The read interface below is common to both variants, so a venue or a price-deviation monitor reads the token in the same way whichever variant is deployed. The NAV precision is called `navDecimals()` because `decimals()` is already the ERC-20 unit precision of the token. Sketches only, not part of any CMTA release:
+
+```solidity
+/// Read side, implemented by the token in both variants
+interface ICMTATNAVRead {
+    enum NAVKind { Official, Indicative }
+
+    struct NAVRecord {
+        uint256 value;         // NAV per unit, scaled by 10**navDecimals()
+        uint64 valuationTime;  // valuation point (Unix time, UTC)
+        uint64 publishedAt;    // block time of publication
+        NAVKind kind;          // dealing NAV or iNAV
+        bytes32 sourceRef;     // hash or id of the administrator's NAV report
+    }
+
+    function navDecimals() external view returns (uint8);
+    function navCurrency() external view returns (string memory); // ISO 4217
+    function latestNAV(NAVKind kind) external view returns (uint256 id, NAVRecord memory record);
+    function navById(uint256 id) external view returns (NAVRecord memory record);
+}
+
+/// Write side of the integrated variant (CMTATStandaloneNAV)
+interface ICMTATNAV is ICMTATNAVRead {
+    event NAVPublished(uint256 indexed id, NAVRecord record);
+    event NAVCorrected(uint256 indexed id, NAVRecord previous, NAVRecord current, bytes32 reasonRef);
+
+    function publishNAV(uint256 value, uint64 valuationTime, NAVKind kind, bytes32 sourceRef)
+        external returns (uint256 id);                              // NAV_ROLE
+    function correctNAV(uint256 id, uint256 value, bytes32 sourceRef, bytes32 reasonRef)
+        external;                                                   // NAV_ROLE
+}
+
+/// Engine of the engine variant (CMTATStandaloneNAVEngine); the token forwards its reads here
+interface INAVEngine {
+    event NAVPublished(address indexed token, uint256 indexed id, ICMTATNAVRead.NAVRecord record);
+    event NAVCorrected(address indexed token, uint256 indexed id, ICMTATNAVRead.NAVRecord previous,
+        ICMTATNAVRead.NAVRecord current, bytes32 reasonRef);
+
+    function navDecimals(address token) external view returns (uint8);
+    function navCurrency(address token) external view returns (string memory);
+    function latestNAV(address token, ICMTATNAVRead.NAVKind kind)
+        external view returns (uint256 id, ICMTATNAVRead.NAVRecord memory record);
+    function navById(address token, uint256 id) external view returns (ICMTATNAVRead.NAVRecord memory record);
+}
+```
+
+How the integrated variant would be assembled, following `CMTATBaseDebt` and `CMTATStandaloneDebt`:
+
+```solidity
+abstract contract CMTATBaseNAV is CMTATBaseERC7551Enforcement, NAVModule {
+    function _authorizeNAVManagement() internal virtual override(NAVModule) onlyRole(NAV_ROLE) {}
+}
+
+// Same constructor as CMTATStandardStandalone, plus the NAV precision and currency
+contract CMTATStandaloneNAV is CMTATBaseNAV, ReentrancyGuardTransient { /* ... */ }
+```
+
+The engine variant is assembled the same way from a `CMTATBaseNAVEngine` that adds `NAVEngineModule` and gates `setNAVEngine` with `onlyRole(NAV_ENGINE_ROLE)`. A `latestRoundData` adapter in the style of Chainlink, one per token and kind, can sit on top of either variant for venues that already read that interface.
+
+**Which variant to use.** The choice depends mainly on how often the NAV is published and by whom:
+
+| Criterion | Integrated module (`CMTATStandaloneNAV`) | External engine (`CMTATStandaloneNAVEngine`) |
+|---|---|---|
+| Contracts to audit and govern | One: the token, plus a new module | Two: the token and the engine, which has its own access control |
+| Who publishes | `NAV_ROLE` on the token: the administrator's publishing key | The engine's own publisher role, or an oracle network feeding the engine |
+| Daily official NAV, one share class | Good fit | Works, but adds a contract |
+| iNAV every 15 seconds ([26EC23](https://apps.sfc.hk/edistributionWeb/gateway/EN/circular/doc?refNo=26EC23) ¶20) | Poor fit: about 5,760 token transactions a day, each written to the token's storage | Better fit: the engine can be fed by an oracle or run on a cheaper network, without touching the token |
+| Several share classes or tokens | One copy of the data per token | One engine serves every class |
+| Changing the publication design later | Needs a new token, so a migration (§13) | Replace the engine with one `setNAVEngine` call, a governed material change (HK-UPG-005) |
+| Where the indexer reads events | The token | The engine, plus the token's engine-change event |
+| Failure isolation | A NAV bug sits in the token's code | A NAV bug is confined to the engine; reads return empty if it is detached |
+
+**Recommendation.** Use the **integrated variant** for a single-class product that publishes only its official daily NAV on-chain, because it keeps one contract to audit and one place for events. Use the **engine variant** when an iNAV is published for secondary trading, when several share classes share one administrator feed, or when the price source may change. In both, `NAV_ROLE` or the engine's publisher is held by the administrator's publishing key, never by the minter (§8.8), and an on-chain NAV never replaces the administrator's NAV for dealing (HK-LCA-005). Its value is transparency for holders and a common feed for venues.
+
+**The ChinaAMC fork: a reference point, not a template.** The `NAVModule` added to the ChinaAMC CMTAT fork (verified source on Sourcify, implementation [`0x37686928DDf77BE20fc4199f03f0638d90D9907E`](https://etherscan.io/address/0x37686928DDf77BE20fc4199f03f0638d90D9907E)) shows that an issuer needed NAV data next to the token. Its design answers that product's own needs and was not used as a model. Read against the list above, it differs on several points:
+
+- the NAV is set by `MINTER_ROLE`;
+- the valuation point is a daily epoch with a fixed 06:00 UTC cut-off, and the precision is fixed at 4 decimals;
+- a past value can be overwritten, with no event that marks it as a correction;
+- publishing a NAV fills up to 15 earlier days without a value with the new one.
+
+This reading covers the verified source code only. The issuer's off-chain procedures may address these points, and it is not a review of the product.
+
+#### 8.9.2 Other improvements
+
+Each row starts from a gap of Part A or from the v3.3.0 code, and says where the change would go: the standard, the EVM implementation, or a CMTA document.
+
+| Area | Today (standard / CMTAT v3.3.0) | Improvement | Where | Hong Kong driver |
+|---|---|---|---|---|
+| Pause scope | The standard leaves it to the issuer (#6). In v3.3.0 a pause blocks transfers only; mint and burn are blocked only by deactivation or a frozen address (`ValidationModule._canMintBurnByModule`). | An optional flag that makes the pause also stop issuance and burning, so a full stop needs one action. | Standard and EVM | HK-EMG-002 |
+| Unpause | `pause` and `unpause` are guarded by the same `PAUSER_ROLE`. | A separate unpause role, so the fast emergency key cannot lift its own pause. | EVM | HK-EMG-005 |
+| Admin powers | The default admin implicitly holds every role (`AccessControlModule.hasRole`). | An option at deployment to turn the implicit grant off, so the admin only grants roles. | EVM | HK-GOV-002 |
+| Admin hand-over | One-step `grantRole` / `revokeRole`; no built-in delay. | A two-step admin transfer with a delay, for example OpenZeppelin `AccessControlDefaultAdminRules`. | EVM | HK-GOV-003 |
+| Supply cap | Not in the standard. On EVM it needs `RuleMaxTotalSupply` or `RuleIssuanceCap` behind a RuleEngine (P2). | An optional cap in the standard, and a native cap module so a single-rule P1 token can have one. | Standard and EVM | HK-ISS-004 |
+| Burning a de-listed holder | With `RuleWhitelist`, a burn needs the holder to be listed, so after removal only `forcedTransfer` can burn (§8.8). | An option on the rule to accept issuer burns from unlisted holders, or a documented redeem-then-remove order. | Rules | HK-RED-002, HK-CUS-001 |
+| Register reference on mint and burn | `mint` and `burn` carry a free `bytes data` field, recorded in the `Mint` and `Burn` events. | A documented convention for its content, such as the register entry or dealing reference, so the indexer can match each event to the register. | Standard (guidance) | HK-OBS-001, HK-OBS-002 |
+| Redemption | Not in the standard. | Guidance that a burn records the cancellation, not the payment, plus an optional request-and-confirm pattern for products that need it. | Standard (guidance) | HK-RED-001 |
+| Equivalency template | Marks the whitelist rules as not checking mint and burn, and counts access control as mandatory while the standard lists it as optional (§15). | Align the template with the code and with the standard, through an issue on the template repository. | CMTA document | §8.1 |
+
 ### Main Hong Kong references for §8
 
 The Hong Kong rationale column of the matrices relies mainly on:
@@ -1064,7 +1223,7 @@ A one-page view of every feature, sorted into five columns: part of every deploy
 - **Spender and mint/burn semantics are explicit.** `checkSpender` covers `transferFrom` spenders (HK-TRF-006). Mint requires a listed recipient and burn a listed holder. `allowMint` and `allowBurn` can close issuance or redemption independently.
 - **The same token grows into P2 without redeployment.** Replacing the single rule by a RuleEngine holding the whitelist plus a supply cap or a venue rule is one governed `setRuleEngine` call. That is still a material change to consult on (HK-UPG-005), but it avoids a migration.
 - **Integrators get the ERC-1404 views** (`detectTransferRestriction`, `messageForTransferRestriction`), with a reason code for each rejection (codes 21–25 for the whitelist).
-- **It matches the precedent.** The ChinaAMC tokens (D-06) use a RuleEngine with whitelisting.
+- **It is consistent with market practice.** The ChinaAMC tokens (D-06) also restrict transfers with a whitelist behind a rule engine. That shows the approach is accepted in a live product, not that their implementation should be reused: the recommendation rests on the requirements and on upstream CMTA code.
 
 **What it costs, and how P1 handles it:**
 
@@ -1111,7 +1270,7 @@ Legend for the three CMTAT columns:
 | Upgradeable proxy | | | <strong><span style="color: #1e7e34;">&#x2714;</span></strong> (with HK-UPG-003) | | | `CMTATStandardUpgradeable`, `CMTATUpgradeableUUPS` | `CMTATUpgradeableAllowlist` | Every variant has an Upgradeable form |
 | On-chain distributions | | | | | <strong><span style="color: #1e7e34;">&#x2714;</span></strong> | <strong><span style="color: #b00020;">&#x2718;</span></strong> | <strong><span style="color: #b00020;">&#x2718;</span></strong> | None (IncomeVault is separate and unaudited) |
 | DvP escrow | | | | | <strong><span style="color: #1e7e34;">&#x2714;</span></strong> (separate project) | <strong><span style="color: #b00020;">&#x2718;</span></strong> | <strong><span style="color: #b00020;">&#x2718;</span></strong> | None |
-| On-chain NAV | | | | | <strong><span style="color: #1e7e34;">&#x2714;</span></strong> | <strong><span style="color: #b00020;">&#x2718;</span></strong> | <strong><span style="color: #b00020;">&#x2718;</span></strong> | None |
+| On-chain NAV | | | | | <strong><span style="color: #1e7e34;">&#x2714;</span></strong> | <strong><span style="color: #b00020;">&#x2718;</span></strong> | <strong><span style="color: #b00020;">&#x2718;</span></strong> | None in v3.3.0; proposed `CMTATStandaloneNAV` and `CMTATStandaloneNAVEngine` (§8.9.1) |
 | Cross-chain (ERC-7802, CCIP) | | | | | <strong><span style="color: #1e7e34;">&#x2714;</span></strong> | Present, disabled (no `CROSS_CHAIN_ROLE`, no CCIP admin) | <strong><span style="color: #b00020;">&#x2718;</span></strong> | All except Allowlist, Light and Debt |
 | ERC-2771 meta-tx | | | | | <strong><span style="color: #1e7e34;">&#x2714;</span></strong> | Present, disabled (forwarder `address(0)` on token and rule) | Present, disabled (forwarder `address(0)`) | UUPS, Snapshot, HolderList, ERC-1363, ERC-7551 (absent from Light, Debt, DebtEngine, Permit) |
 | ERC-2612 permit, ERC-1363 | | | | | <strong><span style="color: #1e7e34;">&#x2714;</span></strong> | <strong><span style="color: #b00020;">&#x2718;</span></strong> | <strong><span style="color: #b00020;">&#x2718;</span></strong> | Permit, ERC-1363 |
