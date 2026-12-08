@@ -7,19 +7,10 @@ All notable changes to the Hong Kong asset tokenisation specification (`README.m
 The specification uses a `MAJOR.MINOR` version, shown in the status line at the top of `README.md`.
 
 - **Before 1.0 (draft).** Any part of the document may change, and every release bumps MINOR (0.1, 0.2, …). A change that would be MAJOR after 1.0 is still a MINOR bump, but its entry starts with **Breaking:** so that a reader who built on the earlier version sees it.
-- **1.0 (first stable version).** Released when every criterion below is met.
+- **1.0.** The first stable version.
 - **After 1.0.** MAJOR for a change that invalidates earlier conclusions. Examples: a different recommended profile or pinned CMTAT version, a requirement level changed in a way that breaks a design built on it (`SHOULD` to `MUST`, or a requirement withdrawn), a provenance downgraded from A. MINOR for everything else that changes content. Examples: new requirements, sections, sources, precedents, threats or tests; a corrected fact; a re-checked regulatory status; a new research date.
 
 Typo fixes, link repairs and layout changes need no version bump; list them under the next release.
-
-### Criteria for 1.0
-
-- **Audited pinned code.** HK-P1 and HK-P2 rest on audited releases of CMTAT, Rules and RuleEngine. Today only CMTAT v3.0.0 is audited: CMTAT v3.3.0, Rules v0.7.0 and RuleEngine v3.0.0-rc7 are not. The audited release CMTA plans for February 2027 can meet this criterion once it is pinned and §8 Part B is re-checked against it.
-- **Legal review.** Hong Kong counsel has reviewed the regulatory register (§4), every requirement with provenance A (§7) and every conclusion marked *subject to counsel*. A point counsel does not confirm is downgraded or kept as an open question.
-- **Open questions settled.** Every requirement with provenance D (§7) and every open question in §14 is either answered or kept open on purpose, with a stated default and the consequence if the default is wrong.
-- **Current regulatory status.** The research date is at most 30 days before the release, and every source in §4 and §16 has been re-checked on that date.
-- **CMTA approval.** CMTA has reviewed the document and approved its publication as a stable version.
-- **Release checklist.** Every item in the release checklist below is met.
 
 ## Change types
 
