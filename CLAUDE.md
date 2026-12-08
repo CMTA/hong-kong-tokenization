@@ -12,9 +12,9 @@
 >
 > **Make proposed commands survive copy-paste** — a long one-line `git add … && git commit …` gets wrapped by the terminal, and the copied text then holds a real line break. Bash runs each line as its own command: the first `git add` stages part of the files, the next line starts with a file path that bash tries to execute, and the commit never runs. When a command lists more than two or three paths, put one path per line ending with ` \` and end the `git add` line with `&& \`, so a break falls where the shell expects one. Keep the commit message itself on one line.
 
-> **Note — no tool names in the changelog:** the repository has no `CHANGELOG.md` yet. If one is added, never name an assistant tool, skill or slash command in it. The changelog records what changed in *this project*, for readers who have no idea what tooling produced it; a tool can be renamed or deleted, leaving a reference the reader could never have seen. Describe the change and its effect. This is about **tool identities, not the word "Claude"**: committed files such as `CLAUDE.md` and `AGENTS.md` can be cited freely.
+> **Note — no tool names in the changelog:** never name an assistant tool, skill or slash command in `CHANGELOG.md`. The changelog records what changed in *this project*, for readers who have no idea what tooling produced it; a tool can be renamed or deleted, leaving a reference the reader could never have seen. Describe the change and its effect. This is about **tool identities, not the word "Claude"**: committed files such as `CLAUDE.md` and `AGENTS.md` can be cited freely.
 
-> **Note — do not hard-wrap prose:** in `README.md`, in this guide and in any future `CHANGELOG.md`, write one line per bullet or paragraph and let the editor soft-wrap. Markdown collapses a single newline into a space, so hard wrapping changes nothing for the reader, but a one-word correction then reflows several lines and the diff hides what changed. Keep the line structure only where it is semantic: fenced code blocks, tables and blockquotes.
+> **Note — do not hard-wrap prose:** in `README.md`, in this guide and in `CHANGELOG.md`, write one line per bullet or paragraph and let the editor soft-wrap. Markdown collapses a single newline into a space, so hard wrapping changes nothing for the reader, but a one-word correction then reflows several lines and the diff hides what changed. Keep the line structure only where it is semantic: fenced code blocks, tables and blockquotes.
 
 > **Note — long changelog entries get sub-bullets:** past roughly three sentences, a bullet stops being scannable. Lead with one sentence naming *what changed*, then one sub-bullet per distinct claim: impact, fix, warning, migration note. Sub-bullets follow the same no-hard-wrap rule: one line each.
 
@@ -49,6 +49,7 @@ A **research and specification document, not a software project**. There is no c
 ```
 .
 ├── README.md                     # the specification (the only deliverable)
+├── CHANGELOG.md                  # version history of the specification (MAJOR.MINOR, from 0.1)
 ├── CLAUDE.md / AGENTS.md         # this agent guide (identical)
 ├── .gitmodules                   # one submodule: CMTA/cmtat-analysis
 ├── submodule/cmtat-analysis/     # CMTA repositories used for every code fact
